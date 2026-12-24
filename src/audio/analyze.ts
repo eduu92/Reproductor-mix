@@ -1,5 +1,5 @@
 import { parseBlob, selectCover } from 'music-metadata';
-import { guess } from 'web-audio-beat-detector';
+import { analyze, guess } from 'web-audio-beat-detector';
 import type { Track } from '../types';
 import { detectCamelot } from './camelot';
 
@@ -39,9 +39,9 @@ export async function analyzeTrack(id: string, name: string, blob: Blob): Promis
   let bpm: number | null = null;
   let beatOffset = 0;
   try {
-    const result = await guess(buffer);
-    bpm = result.tempo;
-    beatOffset = result.offset;
+    // analyze() da el tempo con decimales; guess() da el primer beat
+    bpm = await analyze(buffer);
+    beatOffset = (await guess(buffer)).offset;
   } catch {
     // Pistas sin ritmo claro quedan sin BPM
   }
