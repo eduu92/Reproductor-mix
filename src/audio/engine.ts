@@ -1,0 +1,308 @@
+import type { DeckId, Track, TransitionType } from '../types';
+import { planSync } from './sync';
+
+const BASS_HZ = 120;
+const BASS_CUT_DB = -24;
+const RATE_RETURN = 8;
+
+interface Ramp {
+  start: number;
+  end: number;
+  from: number;
+}
+
+interface Deck {
+  bass: BiquadFilterNode;
+  volume: GainNode;
+  source: AudioBufferSourceNode | null;
+  buffer: AudioBuffer | null;
+  track: Track | null;
+  anchorTime: number;
+  anchorPos: number;
+  rate: number;
+  ramp: Ramp | null;
+}
+
+export interface MixState {
+  from: DeckId;
+  to: DeckId;
+  start: number;
+  end: number;
+  manual: boolean;
+}
+
+const other = (id: DeckId): DeckId => (id === 'A' ? 'B' : 'A');
+const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+const power = (x: number) => Math.sin((clamp(x, 0, 1) * Math.PI) / 2);
+
+function hold(param: AudioParam, value: number, time: number) {
+  param.cancelScheduledValues(0);
+  param.setValueAtTime(value, time);
+}
+
+export class MixEngine {
+  readonly ctx = new AudioContext();
+  active: DeckId = 'A';
+  mix: MixState | null = null;
+  fader = 0;
+  /** Se llama cuando la pista activa termina sin mezcla */
+  onEnded: () => void = () => {};
+
+  private decks: Record<DeckId, Deck> = { A: this.createDeck(), B: this.createDeck() };
+  private echoNodes: AudioNode[] = [];
+
+  private createDeck(): Deck {
+    const bass = this.ctx.createBiquadFilter();
+    bass.type = 'lowshelf';
+    bass.frequency.value = BASS_HZ;
+    const volume = this.ctx.createGain();
+    bass.connect(volume).connect(this.ctx.destination);
+    return { bass, volume, source: null, buffer: null, track: null, anchorTime: 0, anchorPos: 0, rate: 1, ramp: null };
+  }
+
+  private rateAt(deck: Deck, t: number): number {
+    const r = deck.ramp;
+    if (!r || t <= r.start) return deck.rate;
+    if (t >= r.end) return 1;
+    return r.from + ((1 - r.from) * (t - r.start)) / (r.end - r.start);
+  }
+
+  private positionAt(deck: Deck, t: number): number {
+    if (!deck.source || t <= deck.anchorTime) return deck.anchorPos;
+    const r = deck.ramp;
+    let pos = deck.anchorPos;
+    if (!r) {
+      pos += (t - deck.anchorTime) * deck.rate;
+    } else {
+      pos += Math.max(0, Math.min(t, r.start) - deck.anchorTime) * deck.rate;
+      const length = r.end - r.start;
+      const u = clamp(t - r.start, 0, length);
+      pos += r.from * u + ((1 - r.from) * u * u) / (2 * length);
+      pos += Math.max(0, t - r.end);
+    }
+    return Math.min(pos, deck.buffer?.duration ?? 0);
+  }
+
+  get track(): Track | null {
+    return this.decks[this.active].track;
+  }
+
+  get position(): number {
+    return this.positionAt(this.decks[this.active], this.ctx.currentTime);
+  }
+
+  /** Segundos reales que faltan para que termine la pista activa */
+  get remaining(): number {
+    const deck = this.decks[this.active];
+    if (!deck.source || !deck.buffer) return Infinity;
+    return (deck.buffer.duration - this.position) / this.rateAt(deck, this.ctx.currentTime);
+  }
+
+  get playing(): boolean {
+    return this.ctx.state === 'running' && this.decks[this.active].source !== null;
+  }
+
+  private release(deck: Deck) {
+    const source = deck.source;
+    if (!source) return;
+    deck.source = null;
+    source.onended = null;
+    source.stop();
+    source.disconnect();
+  }
+
+  private clearEcho() {
+    this.echoNodes.forEach((node) => node.disconnect());
+    this.echoNodes = [];
+  }
+
+  private start(id: DeckId, when: number, offset: number, rate: number) {
+    const deck = this.decks[id];
+    if (!deck.buffer) return;
+    this.release(deck);
+    const source = this.ctx.createBufferSource();
+    source.buffer = deck.buffer;
+    source.playbackRate.setValueAtTime(rate, when);
+    source.connect(deck.bass);
+    source.onended = () => {
+      if (deck.source !== source) return;
+      source.disconnect();
+      deck.source = null;
+      deck.anchorPos = 0;
+      if (this.mix) this.finishMix();
+      else if (id === this.active) this.onEnded();
+    };
+    source.start(when, offset);
+    Object.assign(deck, { source, anchorTime: when, anchorPos: offset, rate, ramp: null });
+  }
+
+  /** Carga y reproduce una pista desde cero (corta cualquier mezcla). */
+  async load(track: Track, buffer: AudioBuffer, offset = 0) {
+    this.stop();
+    const deck = this.decks[this.active];
+    Object.assign(deck, { track, buffer });
+    hold(deck.volume.gain, 1, this.ctx.currentTime);
+    hold(deck.bass.gain, 0, this.ctx.currentTime);
+    this.fader = this.active === 'A' ? 0 : 1;
+    await this.ctx.resume();
+    this.start(this.active, this.ctx.currentTime, clamp(offset, 0, buffer.duration - 0.1), 1);
+  }
+
+  stop() {
+    this.mix = null;
+    this.clearEcho();
+    this.release(this.decks.A);
+    this.release(this.decks.B);
+  }
+
+  async togglePause() {
+    if (this.ctx.state === 'running') await this.ctx.suspend();
+    else await this.ctx.resume();
+  }
+
+  seek(seconds: number) {
+    const { track, buffer } = this.decks[this.active];
+    if (track && buffer) void this.load(track, buffer, seconds);
+  }
+
+  startMix(track: Track, buffer: AudioBuffer, type: TransitionType, seconds: number): boolean {
+    const from = this.active;
+    const to = other(from);
+    const out = this.decks[from];
+    const inc = this.decks[to];
+    if (this.mix || !out.source || !out.track || !out.buffer) return false;
+
+    const now = this.ctx.currentTime;
+    const outRate = this.rateAt(out, now);
+    const outPos = this.positionAt(out, now);
+    Object.assign(out, { anchorPos: outPos, anchorTime: now, rate: outRate, ramp: null });
+    hold(out.source.playbackRate, outRate, now);
+
+    const plan = planSync(out.track.bpm ? out.track.bpm * outRate : null, track.bpm);
+    let startAt = now + 0.05;
+    let offset = 0;
+    if (plan.synced && out.track.bpm && track.bpm) {
+      // Alinea el primer beat de la entrante con el siguiente beat de la saliente
+      const beat = 60 / out.track.bpm;
+      const next = out.track.beatOffset + Math.ceil((outPos + 0.05 * outRate - out.track.beatOffset) / beat) * beat;
+      startAt = now + (next - outPos) / outRate;
+      offset = track.beatOffset;
+    }
+
+    const available = (out.buffer.duration - outPos) / outRate - (startAt - now);
+    const length = Math.min(seconds, available, buffer.duration / 2);
+    if (length < 0.5) return false;
+    const end = startAt + length;
+    const middle = startAt + length / 2;
+    const half = Math.min(1, length / 2);
+
+    Object.assign(inc, { track, buffer });
+    const curve = (rising: boolean) =>
+      Float32Array.from({ length: 128 }, (_, i) => power(rising ? i / 127 : 1 - i / 127));
+    hold(inc.volume.gain, 0, now);
+    inc.volume.gain.setValueCurveAtTime(curve(true), startAt, length);
+    hold(out.volume.gain, 1, now);
+    hold(out.bass.gain, 0, now);
+    hold(inc.bass.gain, type === 'bass' ? BASS_CUT_DB : 0, now);
+
+    if (type === 'echo') {
+      this.addEcho(out, out.track.bpm, startAt, middle, end);
+    } else {
+      out.volume.gain.setValueCurveAtTime(curve(false), startAt, length);
+    }
+    if (type === 'bass') {
+      out.bass.gain.setValueAtTime(0, middle - half);
+      out.bass.gain.linearRampToValueAtTime(BASS_CUT_DB, middle + half);
+      inc.bass.gain.setValueAtTime(BASS_CUT_DB, middle - half);
+      inc.bass.gain.linearRampToValueAtTime(0, middle + half);
+    }
+
+    this.start(to, startAt, offset, plan.rate);
+    const source = inc.source as AudioBufferSourceNode | null;
+    if (source) {
+      source.playbackRate.setValueAtTime(plan.rate, end);
+      source.playbackRate.linearRampToValueAtTime(1, end + RATE_RETURN);
+      inc.ramp = { from: plan.rate, start: end, end: end + RATE_RETURN };
+    }
+    this.mix = { from, to, start: startAt, end, manual: false };
+    return true;
+  }
+
+  private addEcho(out: Deck, bpm: number | null, start: number, middle: number, end: number) {
+    const send = this.ctx.createGain();
+    const delay = this.ctx.createDelay(2);
+    const filter = this.ctx.createBiquadFilter();
+    const feedback = this.ctx.createGain();
+    const wet = this.ctx.createGain();
+    delay.delayTime.value = bpm ? Math.min(1, 45 / bpm) : 0.375;
+    filter.type = 'highpass';
+    filter.frequency.value = 300;
+    feedback.gain.value = 0.5;
+    out.bass.connect(send).connect(delay).connect(filter).connect(feedback).connect(delay);
+    filter.connect(wet).connect(this.ctx.destination);
+
+    hold(send.gain, 0, this.ctx.currentTime);
+    send.gain.setValueAtTime(0, start);
+    send.gain.linearRampToValueAtTime(0.8, middle);
+    send.gain.linearRampToValueAtTime(0, middle + 0.2);
+    out.volume.gain.setValueAtTime(1, middle);
+    out.volume.gain.linearRampToValueAtTime(0, middle + 0.2);
+    wet.gain.setValueAtTime(1, middle);
+    wet.gain.linearRampToValueAtTime(0, end);
+    this.echoNodes = [send, delay, filter, feedback, wet];
+  }
+
+  /** Progreso de la mezcla, 0 a 1 */
+  get progress(): number {
+    const m = this.mix;
+    return m ? clamp((this.ctx.currentTime - m.start) / (m.end - m.start), 0, 1) : 0;
+  }
+
+  get faderView(): number {
+    const m = this.mix;
+    if (!m || m.manual) return this.fader;
+    return m.to === 'B' ? this.progress : 1 - this.progress;
+  }
+
+  /** Durante una mezcla, el usuario toma el control del crossfader. */
+  setFader(value: number) {
+    const m = this.mix;
+    if (!m) return;
+    this.fader = clamp(value, 0, 1);
+    const now = this.ctx.currentTime;
+    if (!m.manual) {
+      m.manual = true;
+      this.clearEcho();
+    }
+    for (const id of ['A', 'B'] as const) {
+      const deck = this.decks[id];
+      const gain = power(id === 'A' ? 1 - this.fader : this.fader);
+      hold(deck.volume.gain, gain, now);
+      hold(deck.bass.gain, 0, now);
+    }
+    if (this.fader === (m.to === 'B' ? 1 : 0)) this.finishMix();
+  }
+
+  /** Debe llamarse periódicamente. Devuelve true si cambió la pista activa. */
+  tick(): boolean {
+    if (this.mix && !this.mix.manual && this.ctx.currentTime >= this.mix.end) {
+      this.finishMix();
+      return true;
+    }
+    return false;
+  }
+
+  private finishMix() {
+    const m = this.mix;
+    if (!m) return;
+    this.mix = null;
+    this.release(this.decks[m.from]);
+    Object.assign(this.decks[m.from], { buffer: null, track: null, anchorPos: 0, ramp: null, rate: 1 });
+    this.clearEcho();
+    const now = this.ctx.currentTime;
+    hold(this.decks[m.to].volume.gain, 1, now);
+    hold(this.decks[m.to].bass.gain, 0, now);
+    this.active = m.to;
+    this.fader = m.to === 'A' ? 0 : 1;
+  }
+}
