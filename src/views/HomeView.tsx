@@ -10,11 +10,12 @@ export function HomeView({ player }: { player: Player }) {
   const greeting = hour < 12 ? 'Buenos días' : hour < 19 ? 'Buenas tardes' : 'Buenas noches';
   const recent = [...tracks].sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0)).slice(0, 10);
   const byEnergy = [...tracks].sort((a, b) => (a.energy ?? 0) - (b.energy ?? 0));
-  const third = Math.ceil(byEnergy.length / 3);
+  // Reparte en tercios sin dejar un mix vacío cuando hay pocas canciones
+  const cut = (i: number) => Math.round((byEnergy.length * i) / 3);
   const mixes = [
-    { name: 'Mix Relax', icon: Leaf, color: 'from-teal-500 to-cyan-900', list: byEnergy.slice(0, third) },
-    { name: 'Mix Flow', icon: Gauge, color: 'from-violet-500 to-indigo-900', list: byEnergy.slice(third, third * 2) },
-    { name: 'Mix Energía', icon: Flame, color: 'from-orange-500 to-rose-900', list: byEnergy.slice(third * 2) },
+    { name: 'Mix Relax', icon: Leaf, color: 'from-teal-500 to-cyan-900', list: byEnergy.slice(0, cut(1)) },
+    { name: 'Mix Flow', icon: Gauge, color: 'from-violet-500 to-indigo-900', list: byEnergy.slice(cut(1), cut(2)) },
+    { name: 'Mix Energía', icon: Flame, color: 'from-orange-500 to-rose-900', list: byEnergy.slice(cut(2)) },
   ];
   const quick = [
     { name: 'Aleatorio', icon: Shuffle, list: shuffled(tracks) },
