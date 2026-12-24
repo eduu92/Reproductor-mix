@@ -2,9 +2,9 @@ import { Pause, Play, Shuffle, SkipBack, SkipForward } from 'lucide-react';
 import type { Player } from '../hooks/usePlayer';
 import { Cover } from './Cover';
 
-const time = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+import { formatTime as time } from '../format';
 
-export function PlayerBar({ player }: { player: Player }) {
+export function PlayerBar({ player, onExpand }: { player: Player; onExpand: () => void }) {
   const { state, tracks, toggle, skip, seek, setFader, mixNow } = player;
   const track = tracks.find((t) => t.id === state.currentId);
   if (!track) return null;
@@ -21,11 +21,13 @@ export function PlayerBar({ player }: { player: Player }) {
           </label>
         )}
         <div className="flex items-center gap-3">
-          <Cover blob={track.cover} />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium">{track.title}</p>
-            <p className="truncate text-xs text-neutral-400">{track.artist}</p>
-          </div>
+          <button type="button" onClick={onExpand} aria-label="Abrir reproductor" className="flex min-w-0 flex-1 items-center gap-3 text-left">
+            <Cover blob={track.cover} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">{track.title}</span>
+              <span className="block truncate text-xs text-neutral-400">{track.artist}</span>
+            </span>
+          </button>
           <button type="button" aria-label="Anterior" onClick={() => skip(-1)}><SkipBack size={20} /></button>
           <button type="button" aria-label={state.playing ? 'Pausar' : 'Reproducir'} onClick={toggle} className="rounded-full bg-white p-2 text-black">
             {state.playing ? <Pause size={20} /> : <Play size={20} />}

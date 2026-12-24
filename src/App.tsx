@@ -1,5 +1,7 @@
 import { useState, type ChangeEvent } from 'react';
 import { FolderOpen, Plus, Smartphone, Wand2 } from 'lucide-react';
+import { LibraryList } from './components/LibraryList';
+import { NowPlaying } from './components/NowPlaying';
 import { PlayerBar } from './components/PlayerBar';
 import { QueueList } from './components/QueueList';
 import { TransitionModal } from './components/TransitionModal';
@@ -13,6 +15,9 @@ export default function App() {
   const player = usePlayer();
   const [editing, setEditing] = useState<{ from: Track; to: Track } | null>(null);
 
+  const [tab, setTab] = useState<'library' | 'queue'>('library');
+  const [expanded, setExpanded] = useState(false);
+
   const pick = (e: ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) player.addFiles(e.target.files);
     e.target.value = '';
@@ -21,7 +26,14 @@ export default function App() {
   return (
     <main className="min-h-screen bg-black px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-40 text-white">
       <div className="mx-auto max-w-3xl">
-        <h1 className="mb-3 text-2xl font-bold">Tu cola</h1>
+        <h1 className="mb-3 text-2xl font-bold">Tu música</h1>
+        <nav className="mb-3 flex gap-2">
+          {([['library', 'Biblioteca'], ['queue', 'Cola y Mix']] as const).map(([value, label]) => (
+            <button key={value} type="button" onClick={() => setTab(value)} className={`rounded-full px-4 py-1.5 text-sm ${tab === value ? 'bg-emerald-500 font-bold text-black' : 'bg-neutral-900'}`}>
+              {label}
+            </button>
+          ))}
+        </nav>
         <div className="mb-3 flex flex-wrap gap-2">
           {isAndroid && (
             <button type="button" className={button} onClick={player.scanPhone} disabled={player.busy}>
@@ -44,15 +56,20 @@ export default function App() {
         </div>
         <p role="status" className="mb-2 min-h-5 text-sm text-neutral-400">{player.status}</p>
         {player.tracks.length === 0 && !player.busy && <p className="text-neutral-500">Agrega canciones para empezar.</p>}
-        <QueueList
-          tracks={player.tracks}
-          transitions={player.transitions}
-          currentId={player.state.currentId}
-          onPlay={player.playTrack}
-          onEdit={(from, to) => setEditing({ from, to })}
-        />
+        {tab === 'library' ? (
+          <LibraryList tracks={player.tracks} currentId={player.state.currentId} onPlay={player.playTrack} />
+        ) : (
+          <QueueList
+            tracks={player.tracks}
+            transitions={player.transitions}
+            currentId={player.state.currentId}
+            onPlay={player.playTrack}
+            onEdit={(from, to) => setEditing({ from, to })}
+          />
+        )}
       </div>
-      <PlayerBar player={player} />
+      <PlayerBar player={player} onExpand={() => setExpanded(true)} />
+      {expanded && <NowPlaying player={player} onClose={() => setExpanded(false)} />}
       {editing && (
         <TransitionModal
           {...editing}

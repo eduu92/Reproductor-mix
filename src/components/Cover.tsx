@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Music2 } from 'lucide-react';
 
-export function Cover({ blob }: { blob?: Blob }) {
+export function Cover({ blob, className = 'size-12 rounded' }: { blob?: Blob; className?: string }) {
   const [url, setUrl] = useState<string>();
 
   useEffect(() => {
@@ -12,10 +12,10 @@ export function Cover({ blob }: { blob?: Blob }) {
   }, [blob]);
 
   return url ? (
-    <img src={url} alt="" className="size-12 shrink-0 rounded object-cover" />
+    <img src={url} alt="" className={`shrink-0 object-cover ${className}`} />
   ) : (
-    <div className="grid size-12 shrink-0 place-items-center rounded bg-neutral-800 text-neutral-500">
-      <Music2 size={20} />
+    <div className={`grid shrink-0 place-items-center bg-gradient-to-br from-emerald-900 to-neutral-800 text-neutral-400 ${className}`}>
+      <Music2 className="size-2/5" />
     </div>
   );
 }
