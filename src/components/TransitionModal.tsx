@@ -32,7 +32,7 @@ interface Props {
 }
 
 export function TransitionModal({ from, to, saved, onSave, onClose }: Props) {
-  const [seconds, setSeconds] = useState(saved?.seconds ?? 10);
+  const [seconds, setSeconds] = useState(Math.min(12, saved?.seconds ?? 8));
   const [type, setType] = useState<TransitionType>(saved?.type ?? (planSync(from.bpm, to.bpm).synced ? 'bass' : 'fade'));
   const canvas = useRef<HTMLCanvasElement>(null);
 
@@ -61,7 +61,7 @@ export function TransitionModal({ from, to, saved, onSave, onClose }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/80 p-3 sm:items-center" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-3 sm:items-center" onClick={onClose}>
       <div role="dialog" aria-modal="true" className="w-full max-w-xl rounded-2xl bg-neutral-900 p-4" onClick={(e) => e.stopPropagation()}>
         <p className="truncate text-sm text-green-400">{from.title}</p>
         <p className="mb-3 truncate text-sm text-sky-400">→ {to.title}</p>
@@ -69,7 +69,7 @@ export function TransitionModal({ from, to, saved, onSave, onClose }: Props) {
 
         <label className="mt-4 block text-sm">
           La siguiente entra <b>{seconds} s</b> antes del final
-          <input type="range" min={2} max={20} value={seconds} onChange={(e) => setSeconds(Number(e.target.value))} className="w-full accent-green-500" />
+          <input type="range" min={1} max={12} value={seconds} onChange={(e) => setSeconds(Number(e.target.value))} className="w-full accent-green-500" />
         </label>
 
         <div className="my-3 flex gap-2">

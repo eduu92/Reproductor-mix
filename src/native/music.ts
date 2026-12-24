@@ -4,6 +4,7 @@ export interface DeviceSong {
   id: string;
   name: string;
   uri: string;
+  folder: string;
 }
 
 export type MediaAction = 'play' | 'pause' | 'next' | 'previous';

@@ -19,14 +19,23 @@ function extractPeaks(buffer: AudioBuffer): number[] {
   return peaks.map((p) => Math.round((p / top) * 100) / 100);
 }
 
+function measureEnergy(buffer: AudioBuffer): number {
+  const data = buffer.getChannelData(0);
+  let sum = 0;
+  for (let i = 0; i < data.length; i += 64) sum += data[i] * data[i];
+  return Math.sqrt(sum / Math.ceil(data.length / 64));
+}
+
 export async function analyzeTrack(id: string, name: string, blob: Blob): Promise<Track> {
   let title = name.replace(/\.[^.]+$/, '');
   let artist = 'Artista desconocido';
   let cover: Blob | undefined;
+  let album = 'Álbum desconocido';
   try {
     const { common } = await parseBlob(blob);
     title = common.title || title;
     artist = common.artist || artist;
+    album = common.album || album;
     const picture = selectCover(common.picture);
     if (picture) cover = new Blob([new Uint8Array(picture.data)], { type: picture.format });
   } catch {
@@ -51,6 +60,10 @@ export async function analyzeTrack(id: string, name: string, blob: Blob): Promis
     title,
     artist,
     cover,
+    album,
+    energy: measureEnergy(buffer),
+    addedAt: Date.now(),
+    plays: 0,
     bpm,
     beatOffset,
     duration: buffer.duration,

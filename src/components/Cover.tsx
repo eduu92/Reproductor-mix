@@ -1,20 +1,33 @@
 import { useEffect, useState } from 'react';
 import { Music2 } from 'lucide-react';
+import { hueOf } from '../hooks/useColors';
 
-export function Cover({ blob, className = 'size-12 rounded' }: { blob?: Blob; className?: string }) {
+interface Props {
+  blob?: Blob;
+  seed?: string;
+  className?: string;
+}
+
+export function useCoverUrl(blob?: Blob) {
   const [url, setUrl] = useState<string>();
-
   useEffect(() => {
     if (!blob) return setUrl(undefined);
     const next = URL.createObjectURL(blob);
     setUrl(next);
     return () => URL.revokeObjectURL(next);
   }, [blob]);
+  return url;
+}
 
-  return url ? (
-    <img src={url} alt="" className={`shrink-0 object-cover ${className}`} />
-  ) : (
-    <div className={`grid shrink-0 place-items-center bg-gradient-to-br from-emerald-900 to-neutral-800 text-neutral-400 ${className}`}>
+export function Cover({ blob, seed = '', className = 'size-12 rounded-lg' }: Props) {
+  const url = useCoverUrl(blob);
+  if (url) return <img src={url} alt="" className={`shrink-0 object-cover ${className}`} />;
+  const hue = hueOf(seed);
+  return (
+    <div
+      className={`grid shrink-0 place-items-center text-white/80 ${className}`}
+      style={{ background: `linear-gradient(135deg, hsl(${hue} 70% 55%), hsl(${(hue + 60) % 360} 65% 22%))` }}
+    >
       <Music2 className="size-2/5" />
     </div>
   );

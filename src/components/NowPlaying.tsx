@@ -1,73 +1,121 @@
-import { ChevronDown, Pause, Play, Shuffle, SkipBack, SkipForward } from 'lucide-react';
+import { useState, type ChangeEvent } from 'react';
+import { ChevronDown, Heart, MicVocal, Moon, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Sparkles } from 'lucide-react';
+import { parseLrc } from '../audio/lrc';
 import { formatTime } from '../format';
+import { useBack } from '../hooks/useBack';
 import type { Player } from '../hooks/usePlayer';
-import { Cover } from './Cover';
+import { Cover, useCoverUrl } from './Cover';
+import { Sheet } from './Sheet';
 
-export function NowPlaying({ player, onClose }: { player: Player; onClose: () => void }) {
+export function NowPlaying({ player, hue, onClose }: { player: Player; hue: number; onClose: () => void }) {
   const { state, tracks, toggle, skip, seek, setFader, mixNow } = player;
-  const index = tracks.findIndex((t) => t.id === state.currentId);
-  const track = tracks[index];
+  const track = tracks.find((t) => t.id === state.currentId);
+  const art = useCoverUrl(track?.cover);
+  const [lyrics, setLyrics] = useState(false);
+  const [sleep, setSleep] = useState(false);
+  useBack(onClose);
   if (!track) return null;
-  const next = tracks[index + 1];
-  const played = state.position / track.duration;
+
+  const percent = (state.position / track.duration) * 100;
+  const lines = track.lyrics ? parseLrc(track.lyrics) : [];
+  const activeLine = lines.reduce((found, line, i) => (line.time <= state.position ? i : found), 0);
+  const active = 'text-[var(--accent)]';
+
+  const loadLyrics = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) void file.text().then((text) => player.patchTrack(track.id, { lyrics: text }));
+    e.target.value = '';
+  };
 
   return (
-    <div className="fixed inset-0 z-10 overflow-y-auto bg-gradient-to-b from-emerald-950 via-neutral-950 to-black px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-8 text-white">
-      <div className="mx-auto flex max-w-md flex-col gap-4">
-        <button type="button" onClick={onClose} aria-label="Cerrar reproductor" className="self-start">
-          <ChevronDown size={28} />
-        </button>
-        <Cover blob={track.cover} className="mx-auto aspect-square w-full max-w-[min(100%,45vh)] rounded-xl shadow-2xl" />
+    <div className="fixed inset-0 z-30 animate-[rise_.3s_ease-out] overflow-hidden bg-black text-white">
+      {/* Fondo: carátula desenfocada o degradado con su color dominante */}
+      {art && <img src={art} alt="" className="absolute inset-0 size-full scale-150 object-cover opacity-50 blur-3xl" />}
+      <div className="absolute inset-0" style={{ background: `radial-gradient(at 15% 10%, hsl(${hue} 75% 40% / .7), transparent 55%), radial-gradient(at 90% 40%, hsl(${(hue + 70) % 360} 70% 35% / .5), transparent 55%), linear-gradient(transparent 40%, #000 95%)` }} />
 
-        <div>
-          <h2 className="truncate text-2xl font-bold">{track.title}</h2>
-          <p className="truncate text-neutral-400">{track.artist}</p>
-          <p className="mt-1 text-xs text-emerald-400">
-            {track.bpm ? `${Math.round(track.bpm)} bpm` : '-- bpm'} · {track.camelot ?? '--'}
-          </p>
-        </div>
+      <div className="relative mx-auto flex h-full max-w-md flex-col justify-between gap-3 overflow-y-auto px-7 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <header className="flex items-center justify-between">
+          <button type="button" onClick={onClose} aria-label="Cerrar reproductor"><ChevronDown size={28} /></button>
+          <span className="text-xs font-semibold tracking-widest text-white/60 uppercase">{state.mixing ? 'Mezclando' : 'Reproduciendo'}</span>
+          <button type="button" onClick={() => setSleep(true)} aria-label="Temporizador de apagado" className={state.sleepLeft ? active : ''}><Moon size={22} /></button>
+        </header>
 
-        <div>
-          <div className="relative flex h-14 items-center gap-px">
-            {track.peaks.filter((_, i) => i % 6 === 0).map((peak, i, all) => (
-              <span key={i} className={`flex-1 rounded-full ${i / all.length < played ? 'bg-emerald-400' : 'bg-neutral-700'}`} style={{ height: `${Math.max(6, peak * 100)}%` }} />
+        {lyrics ? (
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto py-6 text-2xl font-bold">
+            {lines.length === 0 && (
+              <label className="block cursor-pointer text-base text-white/70">
+                Sin letra. <span className="underline">Cargar archivo .lrc</span>
+                <input type="file" accept=".lrc,text/plain" className="hidden" onChange={loadLyrics} />
+              </label>
+            )}
+            {lines.map((line, i) => (
+              <p key={i} ref={i === activeLine ? (el) => el?.scrollIntoView({ block: 'center', behavior: 'smooth' }) : undefined} className={i === activeLine ? 'text-white' : 'text-white/30'}>
+                {line.text || '♪'}
+              </p>
             ))}
-            <input type="range" min={0} max={track.duration} step={1} value={state.position} disabled={state.mixing} onChange={(e) => seek(Number(e.target.value))} aria-label="Posición" className="absolute inset-0 h-full w-full opacity-0" />
           </div>
-          <div className="flex justify-between text-xs text-neutral-400">
+        ) : (
+          <div className="flex flex-1 items-center justify-center">
+            <Cover blob={track.cover} seed={track.title} className={`aspect-square w-full max-w-[min(100%,42vh)] rounded-3xl shadow-[0_30px_60px_-10px_rgba(0,0,0,.8)] transition-transform duration-500 ease-out ${state.playing ? 'scale-100' : 'scale-[.85]'}`} />
+          </div>
+        )}
+
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-2xl font-extrabold">{track.title}</h2>
+            <p className="truncate text-white/60">{track.artist}</p>
+            <p className={`mt-1 text-xs font-semibold ${active}`}>
+              {track.bpm ? `${Math.round(track.bpm)} BPM` : 'Sin BPM'} · {track.camelot ?? '--'}
+            </p>
+          </div>
+          <button type="button" aria-label="Favorita" onClick={() => player.patchTrack(track.id, { favorite: !track.favorite })} className={track.favorite ? active : ''}>
+            <Heart size={28} fill={track.favorite ? 'currentColor' : 'none'} />
+          </button>
+        </div>
+
+        <div>
+          <input type="range" min={0} max={track.duration} step={1} value={state.position} disabled={state.mixing} onChange={(e) => seek(Number(e.target.value))} aria-label="Posición" className="seek w-full" style={{ '--fill': `${percent}%` } as React.CSSProperties} />
+          <div className="flex justify-between text-xs text-white/50 tabular-nums">
             <span>{formatTime(state.position)}</span>
-            <span>{formatTime(track.duration)}</span>
+            <span>-{formatTime(Math.max(0, track.duration - state.position))}</span>
           </div>
         </div>
 
-        <div className="flex items-center justify-center gap-10">
-          <button type="button" aria-label="Canción anterior" onClick={() => skip(-1)}><SkipBack size={32} /></button>
-          <button type="button" aria-label={state.playing ? 'Pausa' : 'Play'} onClick={toggle} className="rounded-full bg-white p-5 text-black">
-            {state.playing ? <Pause size={32} /> : <Play size={32} />}
+        <div className="flex items-center justify-between">
+          <button type="button" aria-label="Aleatorio" onClick={player.toggleShuffle} className={state.shuffle ? active : 'text-white/60'}><Shuffle /></button>
+          <button type="button" aria-label="Canción anterior" onClick={() => skip(-1)}><SkipBack size={34} fill="currentColor" /></button>
+          <button type="button" aria-label={state.playing ? 'Pausa' : 'Play'} onClick={toggle} className="grid size-20 place-items-center rounded-full bg-white text-black shadow-xl transition-transform active:scale-90">
+            {state.playing ? <Pause size={34} fill="currentColor" /> : <Play size={34} fill="currentColor" className="ml-1" />}
           </button>
-          <button type="button" aria-label="Canción siguiente" onClick={() => skip(1)}><SkipForward size={32} /></button>
+          <button type="button" aria-label="Canción siguiente" onClick={() => skip(1)}><SkipForward size={34} fill="currentColor" /></button>
+          <button type="button" aria-label="Repetir" onClick={player.cycleRepeat} className={state.repeat !== 'off' ? active : 'text-white/60'}>
+            {state.repeat === 'one' ? <Repeat1 /> : <Repeat />}
+          </button>
         </div>
 
         {state.mixing ? (
-          <label className="flex items-center gap-3 rounded-xl bg-neutral-900 p-3 text-sm">
-            <span className="animate-pulse text-emerald-400">Mezclando</span>
-            <input type="range" min={0} max={1} step={0.01} value={state.fader} onChange={(e) => setFader(Number(e.target.value))} aria-label="Mezcla manual" className="flex-1 accent-emerald-500" />
+          <label className="flex items-center gap-3 rounded-2xl bg-white/10 p-3 text-xs">
+            A
+            <input type="range" min={0} max={1} step={0.01} value={state.fader} onChange={(e) => setFader(Number(e.target.value))} aria-label="Mezcla manual" className="flex-1 accent-[var(--accent)]" />
+            B
           </label>
         ) : (
-          next && (
-            <div className="flex items-center gap-3 rounded-xl bg-neutral-900 p-3">
-              <Cover blob={next.cover} />
-              <div className="min-w-0 flex-1">
-                <p className="text-xs text-neutral-500">A continuación</p>
-                <p className="truncate text-sm">{next.title}</p>
-              </div>
-              <button type="button" onClick={mixNow} className="flex items-center gap-1 rounded-full bg-emerald-500 px-3 py-2 text-xs font-bold text-black">
-                <Shuffle size={14} /> Mezclar
-              </button>
-            </div>
-          )
+          <div className="flex justify-center gap-3 text-sm">
+            <button type="button" onClick={mixNow} className="flex items-center gap-2 rounded-full bg-white/10 px-4 py-2"><Sparkles size={16} /> Mezclar ahora</button>
+            <button type="button" onClick={() => setLyrics(!lyrics)} className={`flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 ${lyrics ? active : ''}`}><MicVocal size={16} /> Letra</button>
+          </div>
         )}
       </div>
+
+      {sleep && (
+        <Sheet title={state.sleepLeft ? `Se apaga en ${formatTime(state.sleepLeft)}` : 'Temporizador de apagado'} onClose={() => setSleep(false)}>
+          {[15, 30, 45, 60, 0].map((minutes) => (
+            <button key={minutes} type="button" onClick={() => { player.setSleep(minutes); setSleep(false); }} className="block w-full rounded-xl px-2 py-3 text-left">
+              {minutes ? `${minutes} minutos` : 'Desactivar'}
+            </button>
+          ))}
+        </Sheet>
+      )}
     </div>
   );
 }

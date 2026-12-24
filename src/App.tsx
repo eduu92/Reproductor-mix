@@ -1,83 +1,49 @@
-import { useState, type ChangeEvent } from 'react';
-import { FolderOpen, Plus, Smartphone, Wand2 } from 'lucide-react';
-import { LibraryList } from './components/LibraryList';
+import { useState, type CSSProperties } from 'react';
+import { Home, Library, ListMusic, SlidersHorizontal } from 'lucide-react';
+import { MiniPlayer } from './components/MiniPlayer';
 import { NowPlaying } from './components/NowPlaying';
-import { PlayerBar } from './components/PlayerBar';
-import { QueueList } from './components/QueueList';
-import { TransitionModal } from './components/TransitionModal';
+import { useHue } from './hooks/useColors';
 import { usePlayer } from './hooks/usePlayer';
-import { isAndroid } from './native/music';
-import { transitionKey, type Track } from './types';
+import { HomeView } from './views/HomeView';
+import { LibraryView } from './views/LibraryView';
+import { PlaylistsView } from './views/PlaylistsView';
+import { QueueView } from './views/QueueView';
 
-const button = 'flex cursor-pointer items-center gap-2 rounded-full border border-neutral-700 px-4 py-2 text-sm hover:border-neutral-400';
+const TABS = [
+  { id: 'home', label: 'Inicio', icon: Home, view: HomeView },
+  { id: 'library', label: 'Biblioteca', icon: Library, view: LibraryView },
+  { id: 'playlists', label: 'Playlists', icon: ListMusic, view: PlaylistsView },
+  { id: 'queue', label: 'Cola y Audio', icon: SlidersHorizontal, view: QueueView },
+];
 
 export default function App() {
   const player = usePlayer();
-  const [editing, setEditing] = useState<{ from: Track; to: Track } | null>(null);
-
-  const [tab, setTab] = useState<'library' | 'queue'>('library');
+  const [tab, setTab] = useState('home');
   const [expanded, setExpanded] = useState(false);
-
-  const pick = (e: ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) player.addFiles(e.target.files);
-    e.target.value = '';
-  };
+  const current = player.tracks.find((t) => t.id === player.state.currentId);
+  const hue = useHue(current);
+  const View = TABS.find((t) => t.id === tab)?.view ?? HomeView;
 
   return (
-    <main className="min-h-screen bg-black px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-40 text-white">
-      <div className="mx-auto max-w-3xl">
-        <h1 className="mb-3 text-2xl font-bold">Tu música</h1>
-        <nav className="mb-3 flex gap-2">
-          {([['library', 'Biblioteca'], ['queue', 'Cola y Mix']] as const).map(([value, label]) => (
-            <button key={value} type="button" onClick={() => setTab(value)} className={`rounded-full px-4 py-1.5 text-sm ${tab === value ? 'bg-emerald-500 font-bold text-black' : 'bg-neutral-900'}`}>
+    <div className="min-h-screen bg-black text-white select-none" style={{ '--accent': `hsl(${hue} 80% 65%)` } as CSSProperties}>
+      <div className="pointer-events-none fixed inset-x-0 top-0 h-64 transition-colors duration-700" style={{ background: `linear-gradient(hsl(${hue} 70% 30% / .45), transparent)` }} />
+      <main className="relative mx-auto max-w-lg px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-44">
+        <p role="status" className="min-h-5 truncate text-xs text-neutral-400">{player.status}</p>
+        <View player={player} />
+      </main>
+
+      <div className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-lg">
+        <MiniPlayer player={player} onExpand={() => setExpanded(true)} />
+        <nav className="grid grid-cols-4 bg-black/90 pt-2 pb-[max(.5rem,env(safe-area-inset-bottom))] backdrop-blur-xl">
+          {TABS.map(({ id, label, icon: Icon }) => (
+            <button key={id} type="button" onClick={() => setTab(id)} className={`flex flex-col items-center gap-1 text-[11px] ${tab === id ? 'font-bold text-white' : 'text-neutral-500'}`}>
+              <Icon size={22} className={tab === id ? 'text-[var(--accent)]' : ''} />
               {label}
             </button>
           ))}
         </nav>
-        <div className="mb-3 flex flex-wrap gap-2">
-          {isAndroid && (
-            <button type="button" className={button} onClick={player.scanPhone} disabled={player.busy}>
-              <Smartphone size={16} /> Escanear teléfono
-            </button>
-          )}
-          <label className={button}>
-            <Plus size={16} /> Canciones
-            <input type="file" multiple accept="audio/*" className="hidden" disabled={player.busy} onChange={pick} />
-          </label>
-          {!isAndroid && (
-            <label className={button}>
-              <FolderOpen size={16} /> Carpeta
-              <input type="file" multiple className="hidden" disabled={player.busy} onChange={pick} ref={(el) => el?.setAttribute('webkitdirectory', '')} />
-            </label>
-          )}
-          <button type="button" className={button} onClick={player.sort} disabled={player.busy || player.state.mixing}>
-            <Wand2 size={16} /> Smart Sort
-          </button>
-        </div>
-        <p role="status" className="mb-2 min-h-5 text-sm text-neutral-400">{player.status}</p>
-        {player.tracks.length === 0 && !player.busy && <p className="text-neutral-500">Agrega canciones para empezar.</p>}
-        {tab === 'library' ? (
-          <LibraryList tracks={player.tracks} currentId={player.state.currentId} onPlay={player.playTrack} />
-        ) : (
-          <QueueList
-            tracks={player.tracks}
-            transitions={player.transitions}
-            currentId={player.state.currentId}
-            onPlay={player.playTrack}
-            onEdit={(from, to) => setEditing({ from, to })}
-          />
-        )}
       </div>
-      <PlayerBar player={player} onExpand={() => setExpanded(true)} />
-      {expanded && <NowPlaying player={player} onClose={() => setExpanded(false)} />}
-      {editing && (
-        <TransitionModal
-          {...editing}
-          saved={player.transitions[transitionKey(editing.from.id, editing.to.id)]}
-          onSave={player.saveTransition}
-          onClose={() => setEditing(null)}
-        />
-      )}
-    </main>
+      {expanded && <NowPlaying player={player} hue={hue} onClose={() => setExpanded(false)} />}
+    </div>
   );
 }

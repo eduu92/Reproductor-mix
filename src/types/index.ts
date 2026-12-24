@@ -10,6 +10,15 @@ export interface Track {
   beatOffset: number;
   camelot: string | null;
   peaks: number[];
+  album?: string;
+  folder?: string;
+  /** Sonoridad media (RMS), 0 a 1 */
+  energy?: number;
+  addedAt?: number;
+  plays?: number;
+  favorite?: boolean;
+  /** Contenido de un archivo .lrc */
+  lyrics?: string;
   cover?: Blob;
   /** Web: copia del audio guardada en IndexedDB */
   file?: Blob;
@@ -27,3 +36,18 @@ export interface Transition {
 }
 
 export const transitionKey = (from: string, to: string) => `${from}>${to}`;
+
+export interface Playlist {
+  id: string;
+  name: string;
+  trackIds: string[];
+}
+
+export interface Settings {
+  crossfade: number;
+  eq: number[];
+  preset: string;
+  normalize: boolean;
+}
+
+export type Repeat = 'off' | 'all' | 'one';

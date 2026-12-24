@@ -2,6 +2,14 @@ import type { DeckId, Track, TransitionType } from '../types';
 import { planSync } from './sync';
 
 const BASS_HZ = 120;
+export const EQ_BANDS = [60, 230, 910, 3600, 14000];
+export const EQ_PRESETS: Record<string, number[]> = {
+  Normal: [0, 0, 0, 0, 0],
+  'Bass Boost': [7, 5, 0, 0, 1],
+  Pop: [-1, 2, 4, 2, -1],
+  Rock: [5, 2, -2, 3, 4],
+  Vocal: [-3, -1, 4, 3, 0],
+};
 const BASS_CUT_DB = -24;
 const RATE_RETURN = 8;
 
@@ -40,8 +48,10 @@ function hold(param: AudioParam, value: number, time: number) {
   param.setValueAtTime(value, time);
 }
 
-export class MixEngine {
+export class AudioEngine {
   readonly ctx = new AudioContext();
+  /** Se incrementa cada vez que una mezcla entrega el mando al otro deck */
+  handovers = 0;
   active: DeckId = 'A';
   mix: MixState | null = null;
   fader = 0;
@@ -50,13 +60,48 @@ export class MixEngine {
 
   private decks: Record<DeckId, Deck> = { A: this.createDeck(), B: this.createDeck() };
   private echoNodes: AudioNode[] = [];
+  // Cadena maestra: decks -> EQ -> compresor -> volumen (sleep timer) -> salida
+  private input = this.ctx.createGain();
+  private bands = EQ_BANDS.map((hz, i) => {
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = i === 0 ? 'lowshelf' : i === EQ_BANDS.length - 1 ? 'highshelf' : 'peaking';
+    filter.frequency.value = hz;
+    filter.Q.value = 1;
+    return filter;
+  });
+  private compressor = this.ctx.createDynamicsCompressor();
+  private output = this.ctx.createGain();
+
+  constructor() {
+    const chain: AudioNode[] = [this.input, ...this.bands, this.compressor, this.output, this.ctx.destination];
+    chain.slice(1).forEach((node, i) => chain[i].connect(node));
+    this.decks.A.volume.connect(this.input);
+    this.decks.B.volume.connect(this.input);
+    this.setNormalizer(true);
+  }
+
+  setEq(gains: number[]) {
+    this.bands.forEach((band, i) => band.gain.setTargetAtTime(gains[i] ?? 0, this.ctx.currentTime, 0.05));
+  }
+
+  setNormalizer(on: boolean) {
+    const now = this.ctx.currentTime;
+    this.compressor.threshold.setValueAtTime(on ? -18 : 0, now);
+    this.compressor.ratio.setValueAtTime(on ? 4 : 1, now);
+    this.compressor.knee.setValueAtTime(on ? 12 : 0, now);
+  }
+
+  /** Volumen de salida de 0 a 1, usado por el temporizador de apagado */
+  setOutput(value: number) {
+    this.output.gain.setTargetAtTime(value, this.ctx.currentTime, 0.1);
+  }
 
   private createDeck(): Deck {
     const bass = this.ctx.createBiquadFilter();
     bass.type = 'lowshelf';
     bass.frequency.value = BASS_HZ;
     const volume = this.ctx.createGain();
-    bass.connect(volume).connect(this.ctx.destination);
+    bass.connect(volume);
     return { bass, volume, source: null, buffer: null, track: null, anchorTime: 0, anchorPos: 0, rate: 1, ramp: null };
   }
 
@@ -239,7 +284,7 @@ export class MixEngine {
     filter.frequency.value = 300;
     feedback.gain.value = 0.5;
     out.bass.connect(send).connect(delay).connect(filter).connect(feedback).connect(delay);
-    filter.connect(wet).connect(this.ctx.destination);
+    filter.connect(wet).connect(this.input);
 
     hold(send.gain, 0, this.ctx.currentTime);
     send.gain.setValueAtTime(0, start);
@@ -303,6 +348,7 @@ export class MixEngine {
     hold(this.decks[m.to].volume.gain, 1, now);
     hold(this.decks[m.to].bass.gain, 0, now);
     this.active = m.to;
+    this.handovers++;
     this.fader = m.to === 'A' ? 0 : 1;
   }
 }

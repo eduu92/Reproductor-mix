@@ -67,7 +67,8 @@ public class MusicPlugin extends Plugin {
         String[] columns = {
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.Media.DISPLAY_NAME,
-            MediaStore.Audio.Media.SIZE
+            MediaStore.Audio.Media.SIZE,
+            MediaStore.Audio.Media.DATA
         };
         String where = MediaStore.Audio.Media.DATA + " LIKE ? OR " + MediaStore.Audio.Media.DATA + " LIKE ?";
         String[] args = { "%/Music/%", "%/Download/%" };
@@ -79,6 +80,9 @@ public class MusicPlugin extends Plugin {
                 song.put("id", name + "-" + cursor.getLong(2));
                 song.put("name", name);
                 song.put("uri", ContentUris.withAppendedId(collection, cursor.getLong(0)).toString());
+                String path = cursor.getString(3);
+                String[] parts = path == null ? new String[0] : path.split("/");
+                song.put("folder", parts.length > 1 ? parts[parts.length - 2] : "Música");
                 songs.put(song);
             }
         } catch (Exception error) {

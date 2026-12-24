@@ -34,6 +34,8 @@ mkdirSync('shots', { recursive: true });
 const files = [
   wav('shots/Amanecer.wav', 30, 120, [261.63, 329.63, 392]),
   wav('shots/Medianoche.wav', 30, 124, [220, 261.63, 329.63]),
+  wav('shots/Horizonte.wav', 30, 100, [369.99, 466.16, 554.37]),
+  wav('shots/Neon.wav', 30, 140, [293.66, 349.23, 440]),
 ];
 const server = await preview({ preview: { port: 4173 } });
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
@@ -42,17 +44,33 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 await page.goto('http://localhost:4173');
 await page.locator('input[type=file]').first().setInputFiles(files);
-await page.getByText('2 canciones nuevas').waitFor({ timeout: 60000 });
-await page.screenshot({ path: 'shots/1-biblioteca.png' });
-await page.getByRole('button', { name: /Amanecer/ }).first().click();
+await page.getByText(`${files.length} canciones nuevas`).waitFor({ timeout: 90000 });
+const shot = async (name) => {
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `shots/${name}.png` });
+};
+const nav = (name) => page.locator('nav button', { hasText: name }).click();
+await shot('1-inicio');
+await nav('Biblioteca');
+await page.getByRole('button', { name: /^Amanecer/ }).click();
+await shot('2-biblioteca');
 await page.getByRole('button', { name: 'Abrir reproductor' }).click();
-await page.waitForTimeout(3000);
-await page.screenshot({ path: 'shots/2-reproduciendo.png' });
-await page.getByRole('button', { name: 'Mezclar', exact: true }).click();
+await page.waitForTimeout(1500);
+await shot('3-reproduciendo');
+await page.getByRole('button', { name: 'Mezclar ahora' }).click();
 await page.getByText('Mezclando').first().waitFor({ timeout: 5000 });
 await page.getByRole('button', { name: 'Cerrar reproductor' }).click();
-await page.getByRole('button', { name: 'Cola y Mix' }).click();
-await page.screenshot({ path: 'shots/3-cola.png' });
+await nav('Cola y Audio');
+await shot('4-cola');
+await page.getByRole('button', { name: 'Ecualizador' }).click();
+await page.getByRole('button', { name: 'Rock' }).click();
+await shot('5-ecualizador');
+await page.mouse.click(10, 10);
+await nav('Playlists');
+await page.getByRole('button', { name: 'Nueva playlist' }).click();
+await page.getByPlaceholder('Nombre').fill('Para estudiar');
+await page.getByRole('button', { name: 'Guardar' }).click();
+await shot('6-playlists');
 await browser.close();
 await server.close();
 if (errors.length) throw new Error(errors.join('\n'));
