@@ -63,7 +63,7 @@ await page.getByRole('button', { name: 'Cerrar reproductor' }).click();
 await nav('Cola y Audio');
 await shot('4-cola');
 await page.getByRole('button', { name: 'Auto-Mix' }).first().click();
-await page.getByText('barras').first().waitFor();
+await page.getByLabel('Duración en barras').waitFor();
 await page.getByRole('button', { name: 'Cortes' }).click();
 await page.getByRole('button', { name: 'Escuchar mezcla' }).click();
 await page.waitForTimeout(3500);
