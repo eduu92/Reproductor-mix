@@ -1,4 +1,5 @@
 import type { DeckId, Track, TransitionType } from '../types';
+import { volumes } from './curves';
 import { planSync } from './sync';
 
 const BASS_HZ = 120;
@@ -210,7 +211,18 @@ export class AudioEngine {
     if (track && buffer) void this.load(track, buffer, seconds);
   }
 
-  startMix(track: Track, buffer: AudioBuffer, type: TransitionType, seconds: number): boolean {
+  dispose() {
+    this.stop();
+    void this.ctx.close();
+  }
+
+  startMix(
+    track: Track,
+    buffer: AudioBuffer,
+    type: TransitionType,
+    seconds: number,
+    at?: { out: number; in: number },
+  ): boolean {
     const from = this.active;
     const to = other(from);
     const out = this.decks[from];
@@ -225,27 +237,32 @@ export class AudioEngine {
 
     const plan = planSync(out.track.bpm ? out.track.bpm * outRate : null, track.bpm);
     let startAt = now + 0.05;
-    let offset = 0;
-    if (plan.synced && out.track.bpm && track.bpm) {
+    let offset = at?.in ?? 0;
+    if (at && at.out - outPos > 0.02) {
+      // Punto elegido en el editor (ya viene ajustado al beat)
+      startAt = now + (at.out - outPos) / outRate;
+    } else if (plan.synced && out.track.bpm && track.bpm) {
       // Alinea el primer beat de la entrante con el siguiente beat de la saliente
       const beat = 60 / out.track.bpm;
       const next = out.track.beatOffset + Math.ceil((outPos + 0.05 * outRate - out.track.beatOffset) / beat) * beat;
       startAt = now + (next - outPos) / outRate;
-      offset = track.beatOffset;
+      if (!at) offset = track.beatOffset;
     }
 
     const available = (out.buffer.duration - outPos) / outRate - (startAt - now);
-    const length = Math.min(seconds, available, buffer.duration / 2);
+    const length = Math.min(seconds, available, (buffer.duration - offset) / plan.rate);
     if (length < 0.5) return false;
     const end = startAt + length;
     const middle = startAt + length / 2;
     const half = Math.min(1, length / 2);
 
     Object.assign(inc, { track, buffer });
-    const curve = (rising: boolean) =>
-      Float32Array.from({ length: 128 }, (_, i) => power(rising ? i / 127 : 1 - i / 127));
+    const beats = Math.max(2, Math.round((length * (out.track.bpm ?? 120) * outRate) / 60));
+    const points = Math.min(8000, Math.max(128, Math.round(length * 200)));
+    const curve = (side: 'out' | 'in') =>
+      Float32Array.from({ length: points }, (_, i) => volumes(type, i / (points - 1), beats)[side]);
     hold(inc.volume.gain, 0, now);
-    inc.volume.gain.setValueCurveAtTime(curve(true), startAt, length);
+    inc.volume.gain.setValueCurveAtTime(curve('in'), startAt, length);
     hold(out.volume.gain, 1, now);
     hold(out.bass.gain, 0, now);
     hold(inc.bass.gain, type === 'bass' ? BASS_CUT_DB : 0, now);
@@ -253,7 +270,7 @@ export class AudioEngine {
     if (type === 'echo') {
       this.addEcho(out, out.track.bpm, startAt, middle, end);
     } else {
-      out.volume.gain.setValueCurveAtTime(curve(false), startAt, length);
+      out.volume.gain.setValueCurveAtTime(curve('out'), startAt, length);
     }
     if (type === 'bass') {
       out.bass.gain.setValueAtTime(0, middle - half);

@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, ChevronUp, SlidersHorizontal, Wand2, X } fro
 import { EQ_BANDS, EQ_PRESETS } from '../audio/AudioEngine';
 import { Cover } from '../components/Cover';
 import { Sheet } from '../components/Sheet';
-import { TransitionModal } from '../components/TransitionModal';
+import { TransitionEditor } from '../components/TransitionEditor';
 import type { Player } from '../hooks/usePlayer';
 import { transitionKey, type Track } from '../types';
 
@@ -88,10 +88,9 @@ export function QueueView({ player }: { player: Player }) {
         </Sheet>
       )}
       {editing && (
-        <TransitionModal
+        <TransitionEditor
           {...editing}
-          saved={player.transitions[transitionKey(editing.from.id, editing.to.id)]}
-          onSave={player.saveTransition}
+          player={player}
           onClose={() => setEditing(null)}
         />
       )}

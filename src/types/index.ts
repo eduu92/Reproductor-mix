@@ -1,5 +1,5 @@
 export type DeckId = 'A' | 'B';
-export type TransitionType = 'fade' | 'bass' | 'echo';
+export type TransitionType = 'fade' | 'bass' | 'echo' | 'cut';
 
 export interface Track {
   id: string;
@@ -33,6 +33,11 @@ export interface Transition {
   /** Segundos antes del final en que entra la siguiente */
   seconds: number;
   type: TransitionType;
+  bars?: number;
+  /** Segundo de la saliente donde empieza la mezcla */
+  outStart?: number;
+  /** Segundo de la entrante desde el que arranca */
+  inStart?: number;
 }
 
 export const transitionKey = (from: string, to: string) => `${from}>${to}`;

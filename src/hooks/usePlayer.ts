@@ -123,7 +123,7 @@ export function usePlayer() {
     [playAt],
   );
 
-  const mixIntoNext = useCallback(() => {
+  const mixIntoNext = useCallback((manual = false) => {
     const engine = engineRef.current;
     const current = engine?.track;
     const index = nextIndex();
@@ -133,7 +133,9 @@ export function usePlayer() {
     const custom = data.current.transitions[transitionKey(current.id, next.id)];
     const isCustom = custom?.mode === 'custom';
     const type = isCustom ? custom.type : planSync(current.bpm, next.bpm).synced ? 'bass' : 'fade';
-    const started = engine.startMix(next, ready.buffer, type, isCustom ? custom.seconds : data.current.settings.crossfade);
+    const at = !manual && isCustom && custom.outStart != null ? { out: custom.outStart, in: custom.inStart ?? 0 } : undefined;
+    const seconds = isCustom ? custom.seconds : data.current.settings.crossfade;
+    const started = engine.startMix(next, ready.buffer, type, seconds, at);
     if (started) q.current.pending = index;
     return started;
   }, []);
@@ -168,7 +170,11 @@ export function usePlayer() {
         } else if (engine.playing) {
           const custom = data.current.transitions[transitionKey(current.id, next.id)];
           const lead = custom?.mode === 'custom' ? custom.seconds : data.current.settings.crossfade + 2;
-          if (engine.remaining <= lead) mixIntoNext();
+          const due =
+            custom?.mode === 'custom' && custom.outStart != null
+              ? engine.position >= custom.outStart - 1.5
+              : engine.remaining <= lead;
+          if (due) mixIntoNext();
         }
       }
       if (isAndroid && current) {
@@ -378,10 +384,16 @@ export function usePlayer() {
     [refresh],
   );
 
+  const decodeTrack = useCallback((track: Track) => decode(getEngine(), track), [decode, getEngine]);
+  const pause = useCallback(async () => {
+    if (engineRef.current?.playing) await engineRef.current.togglePause();
+    refresh();
+  }, [refresh]);
+
   const seek = useCallback((s: number) => engineRef.current?.seek(s), []);
   const setFader = useCallback((v: number) => engineRef.current?.setFader(v), []);
   const mixNow = useCallback(() => {
-    if (!mixIntoNext()) setStatus('La siguiente canción todavía no está lista.');
+    if (!mixIntoNext(true)) setStatus('La siguiente canción todavía no está lista.');
   }, [mixIntoNext]);
 
   const engine = engineRef.current;
@@ -402,7 +414,7 @@ export function usePlayer() {
     tracks, playlists, transitions, settings, state, status, busy,
     addFiles, scanPhone, playList, playAt, toggle, skip, seek, setFader, mixNow,
     addToQueue, move, removeAt, toggleShuffle, smartShuffle, cycleRepeat, setSleep,
-    patchTrack, savePlaylist, deletePlaylist, saveTransition, updateSettings,
+    decodeTrack, pause, patchTrack, savePlaylist, deletePlaylist, saveTransition, updateSettings,
   };
 }
 
