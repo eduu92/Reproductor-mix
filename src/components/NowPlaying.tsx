@@ -35,8 +35,10 @@ export function NowPlaying({ player, hue, onClose }: { player: Player; hue: numb
   return (
     <div className="fixed inset-0 z-30 animate-[rise_.3s_ease-out] overflow-hidden bg-black text-white">
       {/* Fondo: carátula desenfocada o degradado con su color dominante */}
-      {art && <img src={art} alt="" className="absolute inset-0 size-full scale-150 object-cover opacity-50 blur-3xl" />}
-      <div className="absolute inset-0" style={{ background: `radial-gradient(at 15% 10%, hsl(${hue} 75% 40% / .7), transparent 55%), radial-gradient(at 90% 40%, hsl(${(hue + 70) % 360} 70% 35% / .5), transparent 55%), linear-gradient(transparent 40%, #000 95%)` }} />
+      {!player.settings.pureBlack && art && <img src={art} alt="" className="absolute inset-0 size-full scale-150 object-cover opacity-50 blur-3xl" />}
+      {!player.settings.pureBlack && (
+        <div className="absolute inset-0" style={{ background: `radial-gradient(at 15% 10%, hsl(${hue} 75% 40% / .7), transparent 55%), radial-gradient(at 90% 40%, hsl(${(hue + 70) % 360} 70% 35% / .5), transparent 55%), linear-gradient(transparent 40%, #000 95%)` }} />
+      )}
 
       <div className="relative mx-auto flex h-full max-w-md flex-col justify-between gap-3 overflow-y-auto px-7 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         <header className="flex items-center justify-between">

@@ -7,6 +7,7 @@ import { useShake } from './hooks/useShake';
 import { MiniPlayer } from './components/MiniPlayer';
 import { NowPlaying } from './components/NowPlaying';
 import { useHue } from './hooks/useColors';
+import { accentFor } from './utils/color';
 import { usePlayer } from './hooks/usePlayer';
 import { HomeView } from './views/HomeView';
 import { LibraryView } from './views/LibraryView';
@@ -32,7 +33,7 @@ export default function App() {
   const View = TABS.find((t) => t.id === tab)?.view ?? HomeView;
 
   return (
-    <div className="min-h-screen bg-black text-white select-none" style={{ '--accent': `hsl(${hue} 80% 65%)` } as CSSProperties}>
+    <div className="min-h-screen bg-black text-white select-none" style={{ '--accent': accentFor(hue) } as CSSProperties}>
       {!player.settings.pureBlack && (
         <div className="pointer-events-none fixed inset-x-0 top-0 h-64 transition-colors duration-700" style={{ background: `linear-gradient(hsl(${hue} 70% 30% / .45), transparent)` }} />
       )}

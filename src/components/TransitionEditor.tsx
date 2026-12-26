@@ -1,3 +1,4 @@
+import { coverSeed } from '../utils/color';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { ChevronLeft, Play, Square } from 'lucide-react';
 import { AudioEngine } from '../audio/AudioEngine';
@@ -32,7 +33,7 @@ const snap = (t: Track, time: number) => {
 function TrackCard({ track }: { track: Track }) {
   return (
     <div className="flex items-center gap-3 px-4 py-2">
-      <Cover blob={track.cover} seed={track.title} />
+      <Cover blob={track.cover} seed={coverSeed(track)} />
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">{track.title}</p>
         <p className="truncate text-sm text-neutral-500">{track.artist}</p>

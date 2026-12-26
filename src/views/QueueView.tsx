@@ -1,3 +1,4 @@
+import { coverSeed } from '../utils/color';
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, ChevronUp, SlidersHorizontal, Wand2, X } from 'lucide-react';
 import { EQ_BANDS, EQ_PRESETS } from '../audio/AudioEngine';
@@ -32,7 +33,7 @@ export function QueueView({ player }: { player: Player }) {
             <li key={`${track.id}-${position}`}>
               <div className={`flex items-center gap-2 rounded-2xl p-2 ${i === 0 ? 'bg-neutral-900' : ''}`}>
                 <button type="button" onClick={() => player.playAt(position)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                  <Cover blob={track.cover} seed={track.title} />
+                  <Cover blob={track.cover} seed={coverSeed(track)} />
                   <span className="min-w-0 flex-1">
                     <span className={`block truncate text-sm font-medium ${i === 0 ? 'text-[var(--accent)]' : ''}`}>{track.title}</span>
                     <span className="block truncate text-xs text-neutral-500">{track.bpm ? `${Math.round(track.bpm)} bpm` : '-- bpm'} · {track.artist}</span>

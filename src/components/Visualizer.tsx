@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { Player } from '../hooks/usePlayer';
+import { accentFor } from '../utils/color';
 
 const WIDTH = 320;
 const HEIGHT = 72;
@@ -18,7 +19,7 @@ export function Visualizer({ player, hue }: { player: Player; hue: number }) {
       const analyser = player.getAnalyser();
       if (!analyser) return;
       ctx.clearRect(0, 0, WIDTH, HEIGHT);
-      ctx.fillStyle = ctx.strokeStyle = `hsl(${hue} 80% 65%)`;
+      ctx.fillStyle = ctx.strokeStyle = accentFor(hue);
       ctx.lineWidth = 2;
       if (mode === 'wave') {
         analyser.getByteTimeDomainData(data);

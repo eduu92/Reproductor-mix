@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Track } from '../types';
+import { cachedHue, coverSeed, hueFromCover } from '../utils/color';
 
 export function hueOf(text: string): number {
   let hash = 0;
@@ -15,30 +16,38 @@ function rgbToHue(r: number, g: number, b: number): number {
   return Math.round((h * 60 + 360) % 360);
 }
 
-/** Tono dominante de la carátula (ignora grises); sin carátula usa el título. */
+async function extractHue(cover: Blob): Promise<number | null> {
+  const image = await createImageBitmap(cover);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 24;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.drawImage(image, 0, 0, 24, 24);
+  image.close();
+  const { data } = ctx.getImageData(0, 0, 24, 24);
+  const buckets = new Array<number>(36).fill(0);
+  for (let i = 0; i < data.length; i += 4) {
+    const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+    const saturation = Math.max(r, g, b) - Math.min(r, g, b);
+    if (saturation > 30) buckets[Math.floor(rgbToHue(r, g, b) / 10) % 36] += saturation;
+  }
+  const top = Math.max(...buckets);
+  return top ? buckets.indexOf(top) * 10 + 5 : null;
+}
+
+/** Tono dominante de la carátula (ignora grises); sin carátula usa artista y álbum. */
 export function useHue(track: Track | undefined): number {
   const [hue, setHue] = useState(150);
 
   useEffect(() => {
     if (!track) return;
     let cancelled = false;
-    setHue(hueOf(track.title));
-    if (track.cover) {
-      void createImageBitmap(track.cover).then((image) => {
-        const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = 24;
-        const ctx = canvas.getContext('2d');
-        if (!ctx || cancelled) return;
-        ctx.drawImage(image, 0, 0, 24, 24);
-        const { data } = ctx.getImageData(0, 0, 24, 24);
-        const buckets = new Array<number>(36).fill(0);
-        for (let i = 0; i < data.length; i += 4) {
-          const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
-          const saturation = Math.max(r, g, b) - Math.min(r, g, b);
-          if (saturation > 30) buckets[Math.floor(rgbToHue(r, g, b) / 10) % 36] += saturation;
-        }
-        const top = Math.max(...buckets);
-        if (top) setHue(buckets.indexOf(top) * 10 + 5);
+    const cover = track.cover;
+    const known = cover ? cachedHue(cover) : null;
+    setHue(known ?? hueOf(coverSeed(track)));
+    if (cover && known === undefined) {
+      void hueFromCover(cover, extractHue).then((found) => {
+        if (!cancelled && found !== null) setHue(found);
       });
     }
     return () => {

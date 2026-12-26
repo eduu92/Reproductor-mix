@@ -1,3 +1,4 @@
+import { coverSeed } from '../utils/color';
 import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { useAwake } from '../hooks/useAwake';
@@ -37,7 +38,7 @@ export function PartyMode({ player, hue, onClose }: { player: Player; hue: numbe
       <div ref={lights} className="absolute inset-0" />
       <button type="button" onClick={onClose} aria-label="Salir" className="absolute top-[max(1rem,env(safe-area-inset-top))] right-4 rounded-full bg-black/50 p-3"><X /></button>
       <div ref={art} className="relative w-full max-w-xs">
-        <Cover blob={track?.cover} seed={track?.title} className="aspect-square w-full rounded-3xl shadow-2xl" />
+        <Cover blob={track?.cover} seed={coverSeed(track)} className="aspect-square w-full rounded-3xl shadow-2xl" />
       </div>
       <div className="relative w-full">
         <p className="truncate text-3xl font-extrabold">{track?.title ?? 'Reproduce una canción'}</p>

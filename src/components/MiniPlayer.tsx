@@ -1,3 +1,4 @@
+import { coverSeed } from '../utils/color';
 import { Pause, Play, SkipForward } from 'lucide-react';
 import type { Player } from '../hooks/usePlayer';
 import { Cover } from './Cover';
@@ -10,7 +11,7 @@ export function MiniPlayer({ player, onExpand }: { player: Player; onExpand: () 
     <div className="mx-2 mb-1 overflow-hidden rounded-2xl border border-white/10 bg-neutral-900/90 shadow-2xl backdrop-blur-xl">
       <div className="flex items-center gap-3 p-2">
         <button type="button" onClick={onExpand} aria-label="Abrir reproductor" className="flex min-w-0 flex-1 items-center gap-3 text-left">
-          <Cover blob={track.cover} seed={track.title} className="size-11 rounded-xl" />
+          <Cover blob={track.cover} seed={coverSeed(track)} className="size-11 rounded-xl" />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-semibold">{track.title}</span>
             <span className={`block truncate text-xs ${state.mixing ? 'animate-pulse text-[var(--accent)]' : 'text-neutral-400'}`}>

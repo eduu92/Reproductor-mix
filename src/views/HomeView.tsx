@@ -1,3 +1,4 @@
+import { coverSeed } from '../utils/color';
 import { useState } from 'react';
 import { Flame, Gauge, Heart, Leaf, Palette, Settings, Shuffle } from 'lucide-react';
 import { Preferences, type Mode } from '../components/Preferences';
@@ -66,7 +67,7 @@ export function HomeView({ player, onMode }: { player: Player; onMode: (mode: Mo
           <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-2">
             {recent.map((track) => (
               <button key={track.id} type="button" onClick={() => player.playList(recent.map((t) => t.id), track.id)} className="w-32 shrink-0 text-left">
-                <Cover blob={track.cover} seed={track.title} className="size-32 rounded-2xl" />
+                <Cover blob={track.cover} seed={coverSeed(track)} className="size-32 rounded-2xl" />
                 <span className="mt-2 block truncate text-sm font-medium">{track.title}</span>
                 <span className="block truncate text-xs text-neutral-500">{track.artist}</span>
               </button>

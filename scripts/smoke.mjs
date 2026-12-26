@@ -119,6 +119,14 @@ const download = page.waitForEvent('download', { timeout: 30000 });
 await page.getByRole('button', { name: 'Guardar tono' }).click();
 if (!(await download).suggestedFilename().endsWith('.wav')) throw new Error('El tono no se generó');
 await page.mouse.click(10, 10);
+// Fondo negro puro: el reproductor no debe mostrar desenfoque ni degradados
+await nav('Inicio');
+await page.getByRole('button', { name: 'Personalizar' }).click();
+await page.getByRole('checkbox', { name: 'Fondo negro puro' }).check();
+await page.mouse.click(10, 10);
+await page.getByRole('button', { name: 'Abrir reproductor' }).click();
+await shot('16-negro');
+await page.getByRole('button', { name: 'Cerrar reproductor' }).click();
 await nav('Playlists');
 await page.getByRole('button', { name: 'Nueva playlist' }).click();
 await page.getByPlaceholder('Nombre').fill('Para estudiar');

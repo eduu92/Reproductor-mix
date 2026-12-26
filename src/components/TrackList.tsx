@@ -1,3 +1,4 @@
+import { coverSeed } from '../utils/color';
 import { useState } from 'react';
 import { Heart, Image, ListEnd, ListPlus, ListStart, MoreVertical, Scissors } from 'lucide-react';
 import type { Player } from '../hooks/usePlayer';
@@ -21,7 +22,7 @@ export function TrackList({ tracks, player }: { tracks: Track[]; player: Player 
         {tracks.map((track) => (
           <li key={track.id} className="flex items-center">
             <button type="button" onClick={() => player.playList(ids, track.id)} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-2 text-left active:bg-white/5">
-              <Cover blob={track.cover} seed={track.title} />
+              <Cover blob={track.cover} seed={coverSeed(track)} />
               <span className="min-w-0 flex-1">
                 <span className={`block truncate font-medium ${track.id === player.state.currentId ? 'text-[var(--accent)]' : ''}`}>{track.title}</span>
                 <span className="block truncate text-sm text-neutral-500">{track.artist}</span>
