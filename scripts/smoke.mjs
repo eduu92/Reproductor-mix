@@ -80,6 +80,9 @@ await page.getByRole('button', { name: 'Vinilo' }).click();
 await page.getByRole('button', { name: 'Barras' }).click();
 await shot('8-personalizar');
 await page.mouse.click(10, 10);
+// Empieza una canción desde cero para que no haya una mezcla en curso
+await nav('Biblioteca');
+await page.getByRole('button', { name: /^Horizonte/ }).click();
 await page.getByRole('button', { name: 'Abrir reproductor' }).click();
 await shot('9-vinilo');
 await page.getByRole('button', { name: 'DJ', exact: true }).click();
