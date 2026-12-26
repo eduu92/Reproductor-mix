@@ -14,6 +14,9 @@ interface MusicPlugin {
   scan(): Promise<{ songs: DeviceSong[] }>;
   update(options: { title: string; artist: string; playing: boolean }): Promise<void>;
   stop(): Promise<void>;
+  setAlarm(options: { time: number; uri?: string; title: string }): Promise<void>;
+  cancelAlarm(): Promise<void>;
+  saveTone(options: { name: string; data: string }): Promise<void>;
   addListener(event: 'action', handler: (data: { action: MediaAction }) => void): Promise<PluginListenerHandle>;
 }
 

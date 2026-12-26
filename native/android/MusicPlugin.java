@@ -1,6 +1,12 @@
 package com.eduu92.reproductormix;
 
 import android.Manifest;
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.content.ContentValues;
+import android.os.Environment;
+import android.util.Base64;
+import java.io.OutputStream;
 import android.content.ContentUris;
 import android.content.Intent;
 import android.database.Cursor;
@@ -113,5 +119,68 @@ public class MusicPlugin extends Plugin {
     public void stop(PluginCall call) {
         getContext().stopService(new Intent(getContext(), PlaybackService.class));
         call.resolve();
+    }
+
+    private PendingIntent alarmIntent(String uri, String title) {
+        Intent intent = new Intent(getContext(), AlarmService.class);
+        intent.putExtra("uri", uri);
+        intent.putExtra("title", title);
+        int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
+        return Build.VERSION.SDK_INT >= 26
+            ? PendingIntent.getForegroundService(getContext(), 10, intent, flags)
+            : PendingIntent.getService(getContext(), 10, intent, flags);
+    }
+
+    @PluginMethod
+    public void setAlarm(PluginCall call) {
+        Long time = call.getLong("time");
+        if (time == null) {
+            Double value = call.getDouble("time");
+            if (value == null) {
+                call.reject("Falta la hora");
+                return;
+            }
+            time = value.longValue();
+        }
+        try {
+            AlarmManager manager = getContext().getSystemService(AlarmManager.class);
+            Intent open = getContext().getPackageManager().getLaunchIntentForPackage(getContext().getPackageName());
+            PendingIntent show = PendingIntent.getActivity(getContext(), 11, open, PendingIntent.FLAG_IMMUTABLE);
+            manager.setAlarmClock(new AlarmManager.AlarmClockInfo(time, show),
+                alarmIntent(call.getString("uri"), call.getString("title", "Alarma")));
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("No se pudo programar la alarma", error);
+        }
+    }
+
+    @PluginMethod
+    public void cancelAlarm(PluginCall call) {
+        getContext().getSystemService(AlarmManager.class).cancel(alarmIntent(null, null));
+        getContext().stopService(new Intent(getContext(), AlarmService.class));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void saveTone(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 29) {
+            call.reject("Guardar tonos requiere Android 10 o superior");
+            return;
+        }
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Audio.Media.DISPLAY_NAME, call.getString("name", "tono.wav"));
+        values.put(MediaStore.Audio.Media.MIME_TYPE, "audio/wav");
+        values.put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_RINGTONES);
+        values.put(MediaStore.Audio.Media.IS_RINGTONE, true);
+        try {
+            Uri item = getContext().getContentResolver()
+                .insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values);
+            try (OutputStream out = getContext().getContentResolver().openOutputStream(item)) {
+                out.write(Base64.decode(call.getString("data", ""), Base64.DEFAULT));
+            }
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("No se pudo guardar el tono", error);
+        }
     }
 }

@@ -1,5 +1,9 @@
 import { useState, type CSSProperties } from 'react';
 import { Home, Library, ListMusic, SlidersHorizontal } from 'lucide-react';
+import { CarMode } from './components/CarMode';
+import { PartyMode } from './components/PartyMode';
+import type { Mode } from './components/Preferences';
+import { useShake } from './hooks/useShake';
 import { MiniPlayer } from './components/MiniPlayer';
 import { NowPlaying } from './components/NowPlaying';
 import { useHue } from './hooks/useColors';
@@ -18,6 +22,8 @@ const TABS = [
 
 export default function App() {
   const player = usePlayer();
+  const [mode, setMode] = useState<Mode | null>(null);
+  useShake(player.settings.shake ?? false, () => player.skip(1));
   const [tab, setTab] = useState('home');
   const [expanded, setExpanded] = useState(false);
   const current = player.tracks.find((t) => t.id === player.state.currentId);
@@ -32,7 +38,7 @@ export default function App() {
       )}
       <main className="relative mx-auto max-w-lg px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-44">
         <p role="status" className="min-h-5 truncate text-xs text-neutral-400">{player.status}</p>
-        <View player={player} />
+        <View player={player} onMode={setMode} />
       </main>
 
       <div className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-lg">
@@ -46,6 +52,8 @@ export default function App() {
           ))}
         </nav>
       </div>
+      {mode === 'car' && <CarMode player={player} onClose={() => setMode(null)} />}
+      {mode === 'party' && <PartyMode player={player} hue={hue} onClose={() => setMode(null)} />}
       {expanded && <NowPlaying player={player} hue={hue} onClose={() => setExpanded(false)} />}
     </div>
   );

@@ -1,5 +1,6 @@
 import type { DeckId, Track, TransitionType } from '../types';
 import { volumes } from './curves';
+import { playPad, type PadName } from './pads';
 import { planSync } from './sync';
 
 const BASS_HZ = 120;
@@ -73,15 +74,19 @@ export class AudioEngine {
   private compressor = this.ctx.createDynamicsCompressor();
   private output = this.ctx.createGain();
   private djFilter = this.ctx.createBiquadFilter();
+  private dry = this.ctx.createGain();
+  private voiceless = this.ctx.createGain();
+  karaoke = false;
   readonly analyser = this.ctx.createAnalyser();
   private loop: { start: number; end: number; beats: number } | null = null;
 
   constructor() {
-    const chain: AudioNode[] = [this.input, this.djFilter, ...this.bands, this.compressor, this.output, this.ctx.destination];
+    const chain: AudioNode[] = [this.djFilter, ...this.bands, this.compressor, this.output, this.ctx.destination];
     chain.slice(1).forEach((node, i) => chain[i].connect(node));
     this.decks.A.volume.connect(this.input);
     this.decks.B.volume.connect(this.input);
     this.setNormalizer(true);
+    this.connectKaraoke();
     this.setFilter(0);
     this.analyser.fftSize = 256;
     this.output.connect(this.analyser);
@@ -96,6 +101,44 @@ export class AudioEngine {
     this.compressor.threshold.setValueAtTime(on ? -18 : 0, now);
     this.compressor.ratio.setValueAtTime(on ? 4 : 1, now);
     this.compressor.knee.setValueAtTime(on ? 12 : 0, now);
+  }
+
+  /**
+   * Karaoke: la voz suele ir al centro, así que restar un canal del otro la atenúa.
+   * Los graves se conservan aparte. Solo funciona con canciones estéreo.
+   */
+  private connectKaraoke() {
+    this.input.channelCount = 2;
+    this.input.channelCountMode = 'explicit';
+    this.input.connect(this.dry).connect(this.djFilter);
+    const splitter = this.ctx.createChannelSplitter(2);
+    const invert = this.ctx.createGain();
+    const difference = this.ctx.createGain();
+    const high = this.ctx.createBiquadFilter();
+    const low = this.ctx.createBiquadFilter();
+    high.type = 'highpass';
+    low.type = 'lowpass';
+    high.frequency.value = low.frequency.value = 150;
+    invert.gain.value = -1;
+    this.input.connect(splitter);
+    splitter.connect(difference, 0);
+    splitter.connect(invert, 1);
+    invert.connect(difference);
+    difference.connect(high).connect(this.voiceless);
+    this.input.connect(low).connect(this.voiceless);
+    this.voiceless.connect(this.djFilter);
+    this.voiceless.gain.value = 0;
+  }
+
+  setKaraoke(on: boolean) {
+    this.karaoke = on;
+    const now = this.ctx.currentTime;
+    this.dry.gain.setTargetAtTime(on ? 0 : 1, now, 0.05);
+    this.voiceless.gain.setTargetAtTime(on ? 1 : 0, now, 0.05);
+  }
+
+  pad(name: PadName) {
+    playPad(this.ctx, this.djFilter, name);
   }
 
   /** Filtro DJ: -1 solo graves, 0 sin efecto, 1 solo agudos */

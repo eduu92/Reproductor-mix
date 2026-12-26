@@ -59,6 +59,9 @@ export interface Settings {
   coverStyle?: 'square' | 'vinyl' | 'cassette';
   visualizer?: 'off' | 'bars' | 'wave' | 'circle';
   userName?: string;
+  autoMix?: boolean;
+  shake?: boolean;
+  alarm?: { time: string; trackId: string } | null;
 }
 
 export type Repeat = 'off' | 'all' | 'one';

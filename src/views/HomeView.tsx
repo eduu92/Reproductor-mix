@@ -1,12 +1,14 @@
 import { useState } from 'react';
-import { Flame, Gauge, Heart, Leaf, Palette, Shuffle } from 'lucide-react';
+import { Flame, Gauge, Heart, Leaf, Palette, Settings, Shuffle } from 'lucide-react';
+import { Preferences, type Mode } from '../components/Preferences';
 import { Personalize } from '../components/Personalize';
 import { shuffled } from '../audio/sort';
 import { AddMusic } from '../components/AddMusic';
 import { Cover } from '../components/Cover';
 import type { Player } from '../hooks/usePlayer';
 
-export function HomeView({ player }: { player: Player }) {
+export function HomeView({ player, onMode }: { player: Player; onMode: (mode: Mode) => void }) {
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const { tracks } = player;
   const [customizing, setCustomizing] = useState(false);
   const name = player.settings.userName?.trim();
@@ -30,8 +32,12 @@ export function HomeView({ player }: { player: Player }) {
     <>
       <div className="mb-4 flex items-start justify-between gap-3">
         <h1 className="min-w-0 text-3xl font-extrabold break-words">{greeting}{name ? `, ${name}` : ''}</h1>
-        <button type="button" aria-label="Personalizar" onClick={() => setCustomizing(true)} className="rounded-full bg-white/10 p-2"><Palette size={20} /></button>
+        <div className="flex gap-2">
+          <button type="button" aria-label="Personalizar" onClick={() => setCustomizing(true)} className="rounded-full bg-white/10 p-2"><Palette size={20} /></button>
+          <button type="button" aria-label="Ajustes" onClick={() => setSettingsOpen(true)} className="rounded-full bg-white/10 p-2"><Settings size={20} /></button>
+        </div>
       </div>
+      {settingsOpen && <Preferences player={player} onMode={onMode} onClose={() => setSettingsOpen(false)} />}
       {customizing && <Personalize player={player} onClose={() => setCustomizing(false)} />}
       <AddMusic player={player} />
       {tracks.length === 0 ? (

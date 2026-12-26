@@ -1,14 +1,16 @@
 import { useState } from 'react';
-import { Heart, Image, ListEnd, ListPlus, ListStart, MoreVertical } from 'lucide-react';
+import { Heart, Image, ListEnd, ListPlus, ListStart, MoreVertical, Scissors } from 'lucide-react';
 import type { Player } from '../hooks/usePlayer';
 import type { Track } from '../types';
 import { Cover } from './Cover';
+import { ToneCutter } from './ToneCutter';
 import { Sheet } from './Sheet';
 
 const item = 'flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left text-sm active:bg-neutral-800';
 
 export function TrackList({ tracks, player }: { tracks: Track[]; player: Player }) {
   const [menu, setMenu] = useState<string | null>(null);
+  const [cutting, setCutting] = useState<Track | null>(null);
   const selected = player.tracks.find((t) => t.id === menu);
   const ids = tracks.map((t) => t.id);
   const close = () => setMenu(null);
@@ -31,6 +33,7 @@ export function TrackList({ tracks, player }: { tracks: Track[]; player: Player 
           </li>
         ))}
       </ul>
+      {cutting && <ToneCutter track={cutting} player={player} onClose={() => setCutting(null)} />}
       {selected && (
         <Sheet title={selected.title} onClose={close}>
           <button type="button" className={item} onClick={() => { player.addToQueue(selected.id, true); close(); }}>
@@ -46,6 +49,9 @@ export function TrackList({ tracks, player }: { tracks: Track[]; player: Player 
             <Image size={18} /> Cambiar carátula
             <input type="file" accept="image/*" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; if (file) player.patchTrack(selected.id, { cover: file }); close(); }} />
           </label>
+          <button type="button" className={item} onClick={() => { setCutting(selected); close(); }}>
+            <Scissors size={18} /> Crear tono
+          </button>
           {player.playlists.map((list) => {
             const has = list.trackIds.includes(selected.id);
             return (

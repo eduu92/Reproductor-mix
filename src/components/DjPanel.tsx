@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PADS } from '../audio/pads';
 import type { Player } from '../hooks/usePlayer';
 import { Sheet } from './Sheet';
 
@@ -40,7 +41,19 @@ export function DjPanel({ player, onClose }: { player: Player; onClose: () => vo
         <input type="range" min={-1} max={1} step={0.02} value={filter} onChange={(e) => apply(Number(e.target.value))} className="w-full accent-[var(--accent)]" />
         <span className="flex justify-between text-xs text-neutral-500"><span>Solo graves</span><span>Normal</span><span>Solo agudos</span></span>
       </label>
-      <button type="button" onClick={() => { apply(0); player.setSpeed(1); player.setLoop(null); }} className="mt-4 w-full rounded-full bg-neutral-800 py-2 text-sm">Restablecer</button>
+      <p className="mt-5 mb-2 text-sm font-semibold">Pads</p>
+      <div className="grid grid-cols-3 gap-2">
+        {PADS.map(({ name, label }) => (
+          <button key={name} type="button" onClick={() => player.pad(name)} className="rounded-2xl bg-neutral-800 py-4 text-sm font-bold active:bg-[var(--accent)] active:text-black">{label}</button>
+        ))}
+      </div>
+
+      <label className="mt-4 flex items-center justify-between text-sm">
+        <span>Karaoke <span className="text-neutral-500">(baja la voz, solo estéreo)</span></span>
+        <input type="checkbox" checked={state.karaoke} onChange={(e) => player.setKaraoke(e.target.checked)} className="size-5 accent-[var(--accent)]" />
+      </label>
+
+      <button type="button" onClick={() => { apply(0); player.setSpeed(1); player.setLoop(null); player.setKaraoke(false); }} className="mt-4 w-full rounded-full bg-neutral-800 py-2 text-sm">Restablecer</button>
     </Sheet>
   );
 }
