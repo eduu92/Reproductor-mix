@@ -1,11 +1,14 @@
-import { useState, type ChangeEvent } from 'react';
-import { ChevronDown, Heart, MicVocal, Moon, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Sparkles } from 'lucide-react';
+import { useRef, useState, type ChangeEvent } from 'react';
+import { ChevronDown, Disc3, Heart, MicVocal, Moon, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Sparkles } from 'lucide-react';
 import { parseLrc } from '../audio/lrc';
 import { formatTime } from '../format';
 import { useBack } from '../hooks/useBack';
 import type { Player } from '../hooks/usePlayer';
-import { Cover, useCoverUrl } from './Cover';
+import { Artwork } from './Artwork';
+import { useCoverUrl } from './Cover';
+import { DjPanel } from './DjPanel';
 import { Sheet } from './Sheet';
+import { Visualizer } from './Visualizer';
 
 export function NowPlaying({ player, hue, onClose }: { player: Player; hue: number; onClose: () => void }) {
   const { state, tracks, toggle, skip, seek, setFader, mixNow } = player;
@@ -14,6 +17,8 @@ export function NowPlaying({ player, hue, onClose }: { player: Player; hue: numb
   const [lyrics, setLyrics] = useState(false);
   const [sleep, setSleep] = useState(false);
   useBack(onClose);
+  const [dj, setDj] = useState(false);
+  const touch = useRef({ x: 0, y: 0 });
   if (!track) return null;
 
   const percent = (state.position / track.duration) * 100;
@@ -55,8 +60,19 @@ export function NowPlaying({ player, hue, onClose }: { player: Player; hue: numb
             ))}
           </div>
         ) : (
-          <div className="flex flex-1 items-center justify-center">
-            <Cover blob={track.cover} seed={track.title} className={`aspect-square w-full max-w-[min(100%,42vh)] rounded-3xl shadow-[0_30px_60px_-10px_rgba(0,0,0,.8)] transition-transform duration-500 ease-out ${state.playing ? 'scale-100' : 'scale-[.85]'}`} />
+          <div
+            className="flex flex-1 touch-none flex-col items-center justify-center gap-3"
+            onTouchStart={(e) => (touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
+            onTouchEnd={(e) => {
+              // Deslizar a los lados cambia de canción; hacia abajo cierra
+              const dx = e.changedTouches[0].clientX - touch.current.x;
+              const dy = e.changedTouches[0].clientY - touch.current.y;
+              if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy)) skip(dx < 0 ? 1 : -1);
+              else if (dy > 90) onClose();
+            }}
+          >
+            <Artwork player={player} track={track} />
+            {(player.settings.visualizer ?? 'off') !== 'off' && <Visualizer player={player} hue={hue} />}
           </div>
         )}
 
@@ -100,13 +116,15 @@ export function NowPlaying({ player, hue, onClose }: { player: Player; hue: numb
             B
           </label>
         ) : (
-          <div className="flex justify-center gap-3 text-sm">
+          <div className="flex justify-center gap-2 text-sm whitespace-nowrap">
             <button type="button" onClick={mixNow} className="flex items-center gap-2 rounded-full bg-white/10 px-4 py-2"><Sparkles size={16} /> Mezclar ahora</button>
             <button type="button" onClick={() => setLyrics(!lyrics)} className={`flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 ${lyrics ? active : ''}`}><MicVocal size={16} /> Letra</button>
+            <button type="button" onClick={() => setDj(true)} className="flex items-center gap-2 rounded-full bg-white/10 px-4 py-2"><Disc3 size={16} /> DJ</button>
           </div>
         )}
       </div>
 
+      {dj && <DjPanel player={player} onClose={() => setDj(false)} />}
       {sleep && (
         <Sheet title={state.sleepLeft ? `Se apaga en ${formatTime(state.sleepLeft)}` : 'Temporizador de apagado'} onClose={() => setSleep(false)}>
           {[15, 30, 45, 60, 0].map((minutes) => (

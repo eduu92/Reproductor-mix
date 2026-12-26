@@ -72,13 +72,19 @@ export class AudioEngine {
   });
   private compressor = this.ctx.createDynamicsCompressor();
   private output = this.ctx.createGain();
+  private djFilter = this.ctx.createBiquadFilter();
+  readonly analyser = this.ctx.createAnalyser();
+  private loop: { start: number; end: number; beats: number } | null = null;
 
   constructor() {
-    const chain: AudioNode[] = [this.input, ...this.bands, this.compressor, this.output, this.ctx.destination];
+    const chain: AudioNode[] = [this.input, this.djFilter, ...this.bands, this.compressor, this.output, this.ctx.destination];
     chain.slice(1).forEach((node, i) => chain[i].connect(node));
     this.decks.A.volume.connect(this.input);
     this.decks.B.volume.connect(this.input);
     this.setNormalizer(true);
+    this.setFilter(0);
+    this.analyser.fftSize = 256;
+    this.output.connect(this.analyser);
   }
 
   setEq(gains: number[]) {
@@ -90,6 +96,62 @@ export class AudioEngine {
     this.compressor.threshold.setValueAtTime(on ? -18 : 0, now);
     this.compressor.ratio.setValueAtTime(on ? 4 : 1, now);
     this.compressor.knee.setValueAtTime(on ? 12 : 0, now);
+  }
+
+  /** Filtro DJ: -1 solo graves, 0 sin efecto, 1 solo agudos */
+  setFilter(value: number) {
+    const high = value > 0;
+    this.djFilter.type = high ? 'highpass' : 'lowpass';
+    const hz = high ? 20 * 200 ** value : 20000 * 100 ** value;
+    this.djFilter.frequency.setTargetAtTime(value === 0 ? 20000 : hz, this.ctx.currentTime, 0.02);
+  }
+
+  get loopBeats(): number | null {
+    return this.loop?.beats ?? null;
+  }
+
+  private anchor(deck: Deck) {
+    const now = this.ctx.currentTime;
+    const rate = this.rateAt(deck, now);
+    Object.assign(deck, { anchorPos: this.positionAt(deck, now), anchorTime: now, rate, ramp: null });
+  }
+
+  /** Repite los próximos `beats` golpes; null sale del loop */
+  setLoop(beats: number | null) {
+    const deck = this.decks[this.active];
+    if (!deck.source || !deck.buffer || this.mix) return;
+    this.anchor(deck);
+    if (beats === null) {
+      this.loop = null;
+      deck.source.loop = false;
+      return;
+    }
+    const beat = 60 / (deck.track?.bpm ?? 120);
+    const start = this.loop?.start ?? deck.anchorPos;
+    const end = Math.min(deck.buffer.duration, start + beats * beat);
+    this.loop = { start, end, beats };
+    Object.assign(deck.source, { loopStart: start, loopEnd: end, loop: true });
+    // Si el loop se acortó y ya quedamos fuera, vuelve al inicio
+    if (deck.anchorPos >= end) this.restartLoop(deck, start);
+  }
+
+  private restartLoop(deck: Deck, position: number) {
+    const loop = this.loop;
+    this.start(this.active, this.ctx.currentTime, position, deck.rate);
+    this.loop = loop;
+    if (deck.source && loop) Object.assign(deck.source, { loopStart: loop.start, loopEnd: loop.end, loop: true });
+  }
+
+  get speed(): number {
+    return this.rateAt(this.decks[this.active], this.ctx.currentTime);
+  }
+
+  setSpeed(rate: number) {
+    const deck = this.decks[this.active];
+    if (!deck.source || this.mix) return;
+    this.anchor(deck);
+    deck.rate = rate;
+    hold(deck.source.playbackRate, rate, this.ctx.currentTime);
   }
 
   /** Volumen de salida de 0 a 1, usado por el temporizador de apagado */
@@ -125,6 +187,10 @@ export class AudioEngine {
       const u = clamp(t - r.start, 0, length);
       pos += r.from * u + ((1 - r.from) * u * u) / (2 * length);
       pos += Math.max(0, t - r.end);
+    }
+    const loop = this.loop;
+    if (loop && deck === this.decks[this.active] && pos >= loop.end) {
+      pos = loop.start + ((pos - loop.start) % (loop.end - loop.start));
     }
     return Math.min(pos, deck.buffer?.duration ?? 0);
   }
@@ -166,6 +232,7 @@ export class AudioEngine {
     const deck = this.decks[id];
     if (!deck.buffer) return;
     this.release(deck);
+    if (id === this.active) this.loop = null;
     const source = this.ctx.createBufferSource();
     source.buffer = deck.buffer;
     source.playbackRate.setValueAtTime(rate, when);
@@ -196,6 +263,7 @@ export class AudioEngine {
 
   stop() {
     this.mix = null;
+    this.loop = null;
     this.clearEcho();
     this.release(this.decks.A);
     this.release(this.decks.B);
@@ -229,6 +297,7 @@ export class AudioEngine {
     const inc = this.decks[to];
     if (this.mix || !out.source || !out.track || !out.buffer) return false;
 
+    this.setLoop(null);
     const now = this.ctx.currentTime;
     const outRate = this.rateAt(out, now);
     const outPos = this.positionAt(out, now);

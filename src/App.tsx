@@ -21,12 +21,15 @@ export default function App() {
   const [tab, setTab] = useState('home');
   const [expanded, setExpanded] = useState(false);
   const current = player.tracks.find((t) => t.id === player.state.currentId);
-  const hue = useHue(current);
+  const coverHue = useHue(current);
+  const hue = player.settings.accent ?? coverHue;
   const View = TABS.find((t) => t.id === tab)?.view ?? HomeView;
 
   return (
     <div className="min-h-screen bg-black text-white select-none" style={{ '--accent': `hsl(${hue} 80% 65%)` } as CSSProperties}>
-      <div className="pointer-events-none fixed inset-x-0 top-0 h-64 transition-colors duration-700" style={{ background: `linear-gradient(hsl(${hue} 70% 30% / .45), transparent)` }} />
+      {!player.settings.pureBlack && (
+        <div className="pointer-events-none fixed inset-x-0 top-0 h-64 transition-colors duration-700" style={{ background: `linear-gradient(hsl(${hue} 70% 30% / .45), transparent)` }} />
+      )}
       <main className="relative mx-auto max-w-lg px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-44">
         <p role="status" className="min-h-5 truncate text-xs text-neutral-400">{player.status}</p>
         <View player={player} />

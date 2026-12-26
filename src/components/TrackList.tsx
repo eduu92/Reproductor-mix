@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Heart, ListEnd, ListPlus, ListStart, MoreVertical } from 'lucide-react';
+import { Heart, Image, ListEnd, ListPlus, ListStart, MoreVertical } from 'lucide-react';
 import type { Player } from '../hooks/usePlayer';
 import type { Track } from '../types';
 import { Cover } from './Cover';
@@ -42,6 +42,10 @@ export function TrackList({ tracks, player }: { tracks: Track[]; player: Player 
           <button type="button" className={item} onClick={() => { player.patchTrack(selected.id, { favorite: !selected.favorite }); close(); }}>
             <Heart size={18} fill={selected.favorite ? 'currentColor' : 'none'} /> {selected.favorite ? 'Quitar de favoritas' : 'Marcar como favorita'}
           </button>
+          <label className={`${item} cursor-pointer`}>
+            <Image size={18} /> Cambiar carátula
+            <input type="file" accept="image/*" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; if (file) player.patchTrack(selected.id, { cover: file }); close(); }} />
+          </label>
           {player.playlists.map((list) => {
             const has = list.trackIds.includes(selected.id);
             return (

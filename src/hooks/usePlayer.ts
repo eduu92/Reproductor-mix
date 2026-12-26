@@ -19,6 +19,8 @@ export interface PlayerState {
   shuffle: boolean;
   repeat: Repeat;
   sleepLeft: number | null;
+  loopBeats: number | null;
+  speed: number;
 }
 
 interface Song {
@@ -167,7 +169,7 @@ export function usePlayer() {
               .then((buffer) => (nextBuffer.current = { id: next.id, buffer }))
               .catch(() => setStatus(`No se pudo preparar "${next.title}".`));
           }
-        } else if (engine.playing) {
+        } else if (engine.playing && !engine.loopBeats) {
           const custom = data.current.transitions[transitionKey(current.id, next.id)];
           const lead = custom?.mode === 'custom' ? custom.seconds : data.current.settings.crossfade + 2;
           const due =
@@ -390,6 +392,11 @@ export function usePlayer() {
     refresh();
   }, [refresh]);
 
+  const getAnalyser = useCallback(() => engineRef.current?.analyser ?? null, []);
+  const setLoop = useCallback((beats: number | null) => { engineRef.current?.setLoop(beats); refresh(); }, [refresh]);
+  const setSpeed = useCallback((rate: number) => { engineRef.current?.setSpeed(rate); refresh(); }, [refresh]);
+  const setFilter = useCallback((value: number) => engineRef.current?.setFilter(value), []);
+
   const seek = useCallback((s: number) => engineRef.current?.seek(s), []);
   const setFader = useCallback((v: number) => engineRef.current?.setFader(v), []);
   const mixNow = useCallback(() => {
@@ -407,6 +414,8 @@ export function usePlayer() {
     index: q.current.index,
     shuffle: q.current.shuffle,
     repeat: q.current.repeat,
+    loopBeats: engine?.loopBeats ?? null,
+    speed: engine?.speed ?? 1,
     sleepLeft: sleepAt.current ? Math.max(0, (sleepAt.current - Date.now()) / 1000) : null,
   };
 
@@ -414,7 +423,7 @@ export function usePlayer() {
     tracks, playlists, transitions, settings, state, status, busy,
     addFiles, scanPhone, playList, playAt, toggle, skip, seek, setFader, mixNow,
     addToQueue, move, removeAt, toggleShuffle, smartShuffle, cycleRepeat, setSleep,
-    decodeTrack, pause, patchTrack, savePlaylist, deletePlaylist, saveTransition, updateSettings,
+    getAnalyser, setLoop, setSpeed, setFilter, decodeTrack, pause, patchTrack, savePlaylist, deletePlaylist, saveTransition, updateSettings,
   };
 }
 

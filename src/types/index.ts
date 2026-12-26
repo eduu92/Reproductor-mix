@@ -53,6 +53,12 @@ export interface Settings {
   eq: number[];
   preset: string;
   normalize: boolean;
+  /** Tono fijo del color principal; sin valor sigue a la carátula */
+  accent?: number | null;
+  pureBlack?: boolean;
+  coverStyle?: 'square' | 'vinyl' | 'cassette';
+  visualizer?: 'off' | 'bars' | 'wave' | 'circle';
+  userName?: string;
 }
 
 export type Repeat = 'off' | 'all' | 'one';

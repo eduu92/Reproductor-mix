@@ -1,4 +1,6 @@
-import { Flame, Gauge, Heart, Leaf, Shuffle } from 'lucide-react';
+import { useState } from 'react';
+import { Flame, Gauge, Heart, Leaf, Palette, Shuffle } from 'lucide-react';
+import { Personalize } from '../components/Personalize';
 import { shuffled } from '../audio/sort';
 import { AddMusic } from '../components/AddMusic';
 import { Cover } from '../components/Cover';
@@ -6,6 +8,8 @@ import type { Player } from '../hooks/usePlayer';
 
 export function HomeView({ player }: { player: Player }) {
   const { tracks } = player;
+  const [customizing, setCustomizing] = useState(false);
+  const name = player.settings.userName?.trim();
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Buenos días' : hour < 19 ? 'Buenas tardes' : 'Buenas noches';
   const recent = [...tracks].sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0)).slice(0, 10);
@@ -24,7 +28,11 @@ export function HomeView({ player }: { player: Player }) {
 
   return (
     <>
-      <h1 className="mb-4 text-3xl font-extrabold">{greeting}</h1>
+      <div className="mb-4 flex items-start justify-between gap-3">
+        <h1 className="min-w-0 text-3xl font-extrabold break-words">{greeting}{name ? `, ${name}` : ''}</h1>
+        <button type="button" aria-label="Personalizar" onClick={() => setCustomizing(true)} className="rounded-full bg-white/10 p-2"><Palette size={20} /></button>
+      </div>
+      {customizing && <Personalize player={player} onClose={() => setCustomizing(false)} />}
       <AddMusic player={player} />
       {tracks.length === 0 ? (
         <p className="mt-10 text-center text-neutral-500">Tu biblioteca está vacía.<br />Agrega canciones para empezar.</p>
