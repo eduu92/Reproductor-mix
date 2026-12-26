@@ -7,6 +7,7 @@ import { shuffled } from '../audio/sort';
 import { planSync } from '../audio/sync';
 import { db, defaultSettings, loadLibrary } from '../db/db';
 import { isAndroid, Music, readSong, type MediaAction } from '../native/music';
+import { notificationArt } from '../utils/artwork';
 import { transitionKey, type Playlist, type Repeat, type Settings, type Track, type Transition } from '../types';
 
 export interface PlayerState {
@@ -186,7 +187,13 @@ export function usePlayer() {
         const signature = `${current.id}|${engine.playing}`;
         if (signature !== notified.current) {
           notified.current = signature;
-          void Music.update({ title: current.title, artist: current.artist, playing: engine.playing });
+          const info = { title: current.title, artist: current.artist, playing: engine.playing };
+          void notificationArt(current)
+            .catch(() => '')
+            .then((art) => {
+              // Si mientras tanto cambió la canción o la pausa, este aviso ya no vale
+              if (notified.current === signature) void Music.update({ ...info, art });
+            });
         }
       }
       refresh();

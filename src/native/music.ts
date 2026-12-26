@@ -12,7 +12,7 @@ export type MediaAction = 'play' | 'pause' | 'next' | 'previous';
 interface MusicPlugin {
   requestAccess(): Promise<{ granted: boolean }>;
   scan(): Promise<{ songs: DeviceSong[] }>;
-  update(options: { title: string; artist: string; playing: boolean }): Promise<void>;
+  update(options: { title: string; artist: string; playing: boolean; art?: string }): Promise<void>;
   stop(): Promise<void>;
   setAlarm(options: { time: number; uri?: string; title: string }): Promise<void>;
   cancelAlarm(): Promise<void>;

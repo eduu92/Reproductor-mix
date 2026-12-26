@@ -106,6 +106,7 @@ public class MusicPlugin extends Plugin {
         intent.putExtra("title", call.getString("title", ""));
         intent.putExtra("artist", call.getString("artist", ""));
         intent.putExtra("playing", call.getBoolean("playing", false));
+        intent.putExtra("art", call.getString("art", ""));
         try {
             if (Build.VERSION.SDK_INT >= 26) getContext().startForegroundService(intent);
             else getContext().startService(intent);
