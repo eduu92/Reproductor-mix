@@ -8,7 +8,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .seek::-webkit-slider-runnable-track {
   height: 5px;
   border-radius: 9px;
-  background: linear-gradient(to right, #fff var(--fill), rgb(255 255 255 / .2) var(--fill));
+  background: linear-gradient(to right, var(--seek, #fff) var(--fill), rgb(255 255 255 / .2) var(--fill));
 }
 .seek::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -4.5px; border-radius: 50%; background: #fff; }
 

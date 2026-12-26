@@ -92,7 +92,7 @@ export function NowPlaying({ player, hue, onClose }: { player: Player; hue: numb
         </div>
 
         <div>
-          <input type="range" min={0} max={track.duration} step={1} value={state.position} disabled={state.mixing} onChange={(e) => seek(Number(e.target.value))} aria-label="Posición" className="seek w-full" style={{ '--fill': `${percent}%` } as React.CSSProperties} />
+          <input type="range" min={0} max={track.duration} step={1} value={state.position} disabled={state.mixing} onChange={(e) => seek(Number(e.target.value))} aria-label="Posición" className="seek w-full" style={{ '--fill': `${percent}%`, '--seek': player.settings.pureBlack ? 'var(--accent)' : '#fff' } as React.CSSProperties} />
           <div className="flex justify-between text-xs text-white/50 tabular-nums">
             <span>{formatTime(state.position)}</span>
             <span>-{formatTime(Math.max(0, track.duration - state.position))}</span>
