@@ -16,7 +16,8 @@ interface MusicPlugin {
   stop(): Promise<void>;
   setAlarm(options: { time: number; uri?: string; title: string }): Promise<void>;
   cancelAlarm(): Promise<void>;
-  saveTone(options: { name: string; data: string }): Promise<void>;
+  saveTone(options: { name: string; data: string; music?: boolean }): Promise<void>;
+  uploadAudio(options: { token: string; name: string; uri?: string; data?: string }): Promise<{ url: string }>;
   addListener(event: 'action', handler: (data: { action: MediaAction }) => void): Promise<PluginListenerHandle>;
 }
 

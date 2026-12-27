@@ -1,11 +1,12 @@
 import { useRef, useState, type ChangeEvent } from 'react';
-import { ChevronDown, Disc3, Heart, MicVocal, Moon, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Sparkles } from 'lucide-react';
+import { AudioLines, ChevronDown, Disc3, Heart, MicVocal, Moon, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Sparkles } from 'lucide-react';
 import { parseLrc } from '../audio/lrc';
 import { formatTime } from '../format';
 import { useBack } from '../hooks/useBack';
 import type { Player } from '../hooks/usePlayer';
 import { Artwork } from './Artwork';
 import { useCoverUrl } from './Cover';
+import { StemMixerPanel } from './StemMixerPanel';
 import { DjPanel } from './DjPanel';
 import { Sheet } from './Sheet';
 import { Visualizer } from './Visualizer';
@@ -18,6 +19,7 @@ export function NowPlaying({ player, hue, onClose }: { player: Player; hue: numb
   const [sleep, setSleep] = useState(false);
   useBack(onClose);
   const [dj, setDj] = useState(false);
+  const [mixer, setMixer] = useState(false);
   const touch = useRef({ x: 0, y: 0 });
   if (!track) return null;
 
@@ -44,7 +46,10 @@ export function NowPlaying({ player, hue, onClose }: { player: Player; hue: numb
         <header className="flex items-center justify-between">
           <button type="button" onClick={onClose} aria-label="Cerrar reproductor"><ChevronDown size={28} /></button>
           <span className="text-xs font-semibold tracking-widest text-white/60 uppercase">{state.mixing ? 'Mezclando' : 'Reproduciendo'}</span>
-          <button type="button" onClick={() => setSleep(true)} aria-label="Temporizador de apagado" className={state.sleepLeft ? active : ''}><Moon size={22} /></button>
+          <div className="flex gap-4">
+            <button type="button" onClick={() => setMixer(true)} aria-label="Mezclador de pistas"><AudioLines size={22} /></button>
+            <button type="button" onClick={() => setSleep(true)} aria-label="Temporizador de apagado" className={state.sleepLeft ? active : ''}><Moon size={22} /></button>
+          </div>
         </header>
 
         {lyrics ? (
@@ -126,6 +131,7 @@ export function NowPlaying({ player, hue, onClose }: { player: Player; hue: numb
         )}
       </div>
 
+      {mixer && <StemMixerPanel player={player} track={track} onClose={() => setMixer(false)} />}
       {dj && <DjPanel player={player} onClose={() => setDj(false)} />}
       {sleep && (
         <Sheet title={state.sleepLeft ? `Se apaga en ${formatTime(state.sleepLeft)}` : 'Temporizador de apagado'} onClose={() => setSleep(false)}>

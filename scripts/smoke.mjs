@@ -132,6 +132,42 @@ await page.getByRole('button', { name: 'Nueva playlist' }).click();
 await page.getByPlaceholder('Nombre').fill('Para estudiar');
 await page.getByRole('button', { name: 'Guardar' }).click();
 await shot('6-playlists');
+// Separación en 4 pistas con el servidor simulado (no usa una cuenta real)
+const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+const stemFile = (await import('node:fs')).readFileSync(files[0]);
+await page.route('https://api.replicate.com/**', (route) => {
+  if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+  const url = route.request().url();
+  if (url.endsWith('/files')) return route.fulfill({ headers: cors, json: { urls: { get: 'https://api.replicate.com/v1/files/x' } } });
+  const stem = (name) => `https://api.replicate.com/stem/${name}`;
+  if (url.includes('/stem/')) return route.fulfill({ headers: cors, body: stemFile, contentType: 'audio/wav' });
+  return route.fulfill({
+    headers: cors,
+    json: { status: 'succeeded', urls: { get: url }, output: { vocals: stem('v'), drums: stem('d'), bass: stem('b'), other: stem('o') } },
+  });
+});
+page.on('dialog', (dialog) => dialog.accept());
+await nav('Biblioteca');
+await page.getByRole('button', { name: /^Amanecer/ }).click();
+await page.getByRole('button', { name: 'Abrir reproductor' }).click();
+await page.getByRole('button', { name: 'Mezclador de pistas' }).click();
+await page.getByRole('slider', { name: /Enfoque Vocal/ }).fill('0.7');
+await shot('17-enfoque');
+await page.getByRole('button', { name: 'Ajustes de API' }).click();
+await page.getByLabel('API Key de Replicate').fill('r8_prueba');
+await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+await page.getByRole('button', { name: 'Separar en 4 pistas' }).click();
+const voice = page.getByRole('slider', { name: 'Volumen Voz' });
+await voice.waitFor({ timeout: 30000 });
+await page.waitForFunction(() => !document.querySelector('[aria-label="Volumen Voz"]').disabled, null, { timeout: 20000 });
+await voice.fill('0.3');
+await page.getByRole('button', { name: 'Silenciar Batería' }).click();
+await page.getByRole('button', { name: 'Solo Bajo' }).click();
+await shot('18-pistas');
+const mixDownload = page.waitForEvent('download', { timeout: 30000 });
+await page.getByRole('button', { name: 'Exportar mezcla' }).click();
+if (!(await mixDownload).suggestedFilename().endsWith('mezcla.wav')) throw new Error('No se exportó la mezcla');
+if (errors.length) throw new Error(errors.join('\n'));
 await browser.close();
 await server.close();
 if (errors.length) throw new Error(errors.join('\n'));

@@ -7,6 +7,11 @@ import android.content.ContentValues;
 import android.os.Environment;
 import android.util.Base64;
 import java.io.OutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import org.json.JSONObject;
 import android.content.ContentUris;
 import android.content.Intent;
 import android.database.Cursor;
@@ -171,8 +176,10 @@ public class MusicPlugin extends Plugin {
         ContentValues values = new ContentValues();
         values.put(MediaStore.Audio.Media.DISPLAY_NAME, call.getString("name", "tono.wav"));
         values.put(MediaStore.Audio.Media.MIME_TYPE, "audio/wav");
-        values.put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_RINGTONES);
-        values.put(MediaStore.Audio.Media.IS_RINGTONE, true);
+        boolean music = Boolean.TRUE.equals(call.getBoolean("music", false));
+        values.put(MediaStore.Audio.Media.RELATIVE_PATH,
+            music ? Environment.DIRECTORY_MUSIC + "/ReproductorMix" : Environment.DIRECTORY_RINGTONES);
+        values.put(MediaStore.Audio.Media.IS_RINGTONE, !music);
         try {
             Uri item = getContext().getContentResolver()
                 .insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values);
@@ -183,5 +190,58 @@ public class MusicPlugin extends Plugin {
         } catch (Exception error) {
             call.reject("No se pudo guardar el tono", error);
         }
+    }
+
+    /** Sube el audio a Replicate (multipart), sin las restricciones CORS del navegador. */
+    @PluginMethod
+    public void uploadAudio(PluginCall call) {
+        new Thread(() -> {
+            String boundary = "mix" + System.currentTimeMillis();
+            String name = call.getString("name", "audio.mp3").replaceAll("[^A-Za-z0-9._-]", "_");
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL("https://api.replicate.com/v1/files").openConnection();
+                connection.setRequestMethod("POST");
+                connection.setConnectTimeout(30000);
+                connection.setReadTimeout(120000);
+                connection.setDoOutput(true);
+                connection.setChunkedStreamingMode(64 * 1024);
+                connection.setRequestProperty("Authorization", "Bearer " + call.getString("token", ""));
+                connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+                try (OutputStream out = connection.getOutputStream()) {
+                    out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"content\"; filename=\""
+                        + name + "\"\r\nContent-Type: application/octet-stream\r\n\r\n").getBytes("UTF-8"));
+                    String uri = call.getString("uri");
+                    if (uri != null) {
+                        try (InputStream in = getContext().getContentResolver().openInputStream(Uri.parse(uri))) {
+                            byte[] chunk = new byte[64 * 1024];
+                            int read;
+                            while ((read = in.read(chunk)) != -1) out.write(chunk, 0, read);
+                        }
+                    } else {
+                        out.write(Base64.decode(call.getString("data", ""), Base64.DEFAULT));
+                    }
+                    out.write(("\r\n--" + boundary + "--\r\n").getBytes("UTF-8"));
+                }
+                int status = connection.getResponseCode();
+                if (status >= 300) {
+                    call.reject("HTTP " + status);
+                    return;
+                }
+                ByteArrayOutputStream body = new ByteArrayOutputStream();
+                try (InputStream in = connection.getInputStream()) {
+                    byte[] chunk = new byte[4096];
+                    int read;
+                    while ((read = in.read(chunk)) != -1) body.write(chunk, 0, read);
+                }
+                JSObject result = new JSObject();
+                result.put("url", new JSONObject(body.toString("UTF-8")).getJSONObject("urls").getString("get"));
+                call.resolve(result);
+            } catch (Exception error) {
+                call.reject("No se pudo subir el audio", error);
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }).start();
     }
 }

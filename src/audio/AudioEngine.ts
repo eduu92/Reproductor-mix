@@ -1,6 +1,7 @@
 import type { DeckId, Track, TransitionType } from '../types';
 import { volumes } from './curves';
 import { playPad, type PadName } from './pads';
+import { STEM_CHANNELS } from './stems';
 import { planSync } from './sync';
 
 const BASS_HZ = 120;
@@ -77,6 +78,10 @@ export class AudioEngine {
   private dry = this.ctx.createGain();
   private voiceless = this.ctx.createGain();
   karaoke = false;
+  focus = 0;
+  private focused = this.ctx.createGain();
+  private stemLevels = [1, 1, 1, 1];
+  private stemRacks = new WeakMap<AudioBufferSourceNode, { gains: GainNode[]; nodes: AudioNode[] }>();
   readonly analyser = this.ctx.createAnalyser();
   private loop: { start: number; end: number; beats: number } | null = null;
 
@@ -87,6 +92,7 @@ export class AudioEngine {
     this.decks.B.volume.connect(this.input);
     this.setNormalizer(true);
     this.connectKaraoke();
+    this.connectFocus();
     this.setFilter(0);
     this.analyser.fftSize = 256;
     this.output.connect(this.analyser);
@@ -132,9 +138,86 @@ export class AudioEngine {
 
   setKaraoke(on: boolean) {
     this.karaoke = on;
+    if (on) this.focus = 0;
+    this.route();
+  }
+
+  /** Enfoque vocal: 0 normal, 1 solo el centro en el rango de la voz */
+  setFocus(value: number) {
+    this.focus = value;
+    if (value > 0) this.karaoke = false;
+    this.route();
+  }
+
+  private route() {
     const now = this.ctx.currentTime;
-    this.dry.gain.setTargetAtTime(on ? 0 : 1, now, 0.05);
-    this.voiceless.gain.setTargetAtTime(on ? 1 : 0, now, 0.05);
+    this.dry.gain.setTargetAtTime(this.karaoke ? 0 : 1 - this.focus, now, 0.05);
+    this.voiceless.gain.setTargetAtTime(this.karaoke ? 1 : 0, now, 0.05);
+    this.focused.gain.setTargetAtTime(this.focus * 1.4, now, 0.05);
+  }
+
+  /** Suma L+R (el centro) y deja pasar de 300 a 3400 Hz */
+  private connectFocus() {
+    const splitter = this.ctx.createChannelSplitter(2);
+    const center = this.ctx.createGain();
+    center.gain.value = 0.5;
+    const band = this.ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = Math.sqrt(300 * 3400);
+    band.Q.value = band.frequency.value / (3400 - 300);
+    this.input.connect(splitter);
+    splitter.connect(center, 0);
+    splitter.connect(center, 1);
+    center.connect(band).connect(this.focused).connect(this.djFilter);
+    this.focused.gain.value = 0;
+  }
+
+  // ---- Pistas separadas ----
+  private connectSource(source: AudioBufferSourceNode, target: AudioNode) {
+    if (source.buffer?.numberOfChannels !== STEM_CHANNELS) {
+      source.connect(target);
+      return;
+    }
+    const splitter = this.ctx.createChannelSplitter(STEM_CHANNELS);
+    source.connect(splitter);
+    const nodes: AudioNode[] = [splitter];
+    const gains = this.stemLevels.map((level, stem) => {
+      const merger = this.ctx.createChannelMerger(2);
+      const gain = this.ctx.createGain();
+      splitter.connect(merger, stem * 2, 0);
+      splitter.connect(merger, stem * 2 + 1, 1);
+      gain.gain.value = level;
+      merger.connect(gain).connect(target);
+      nodes.push(merger, gain);
+      return gain;
+    });
+    this.stemRacks.set(source, { gains, nodes });
+  }
+
+  private disconnectSource(source: AudioBufferSourceNode) {
+    source.disconnect();
+    this.stemRacks.get(source)?.nodes.forEach((node) => node.disconnect());
+  }
+
+  get stemBuffer(): AudioBuffer | null {
+    const buffer = this.decks[this.active].buffer;
+    return buffer?.numberOfChannels === STEM_CHANNELS ? buffer : null;
+  }
+
+  setStemLevels(levels: number[]) {
+    this.stemLevels = [...levels];
+    const source = this.decks[this.active].source;
+    const rack = source && this.stemRacks.get(source);
+    rack?.gains.forEach((gain, i) => gain.gain.setTargetAtTime(levels[i], this.ctx.currentTime, 0.02));
+  }
+
+  /** Cambia el audio de la pista actual sin perder posición, velocidad ni loop */
+  replaceBuffer(buffer: AudioBuffer) {
+    const deck = this.decks[this.active];
+    if (!deck.source || this.mix) return;
+    this.anchor(deck);
+    deck.buffer = buffer;
+    this.restartLoop(deck, Math.min(deck.anchorPos, buffer.duration - 0.05));
   }
 
   pad(name: PadName) {
@@ -263,7 +346,7 @@ export class AudioEngine {
     deck.source = null;
     source.onended = null;
     source.stop();
-    source.disconnect();
+    this.disconnectSource(source);
   }
 
   private clearEcho() {
@@ -279,10 +362,10 @@ export class AudioEngine {
     const source = this.ctx.createBufferSource();
     source.buffer = deck.buffer;
     source.playbackRate.setValueAtTime(rate, when);
-    source.connect(deck.bass);
+    this.connectSource(source, deck.bass);
     source.onended = () => {
       if (deck.source !== source) return;
-      source.disconnect();
+      this.disconnectSource(source);
       deck.source = null;
       deck.anchorPos = 0;
       if (this.mix) this.finishMix();
@@ -294,6 +377,7 @@ export class AudioEngine {
 
   /** Carga y reproduce una pista desde cero (corta cualquier mezcla). */
   async load(track: Track, buffer: AudioBuffer, offset = 0) {
+    if (this.decks[this.active].track?.id !== track.id) this.stemLevels = [1, 1, 1, 1];
     this.stop();
     const deck = this.decks[this.active];
     Object.assign(deck, { track, buffer });

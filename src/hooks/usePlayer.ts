@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PadName } from '../audio/pads';
+import { useStems } from './useStems';
 import { analyzeTrack } from '../audio/analyze';
 import { AudioEngine } from '../audio/AudioEngine';
 import { smartSort } from '../audio/smartSort';
@@ -416,6 +417,8 @@ export function usePlayer() {
     if (!mixIntoNext(true)) setStatus('La siguiente canción todavía no está lista.');
   }, [mixIntoNext]);
 
+  const stems = useStems(engineRef, getEngine, refresh);
+
   const engine = engineRef.current;
   const state: PlayerState = {
     currentId: engine?.track?.id ?? null,
@@ -437,7 +440,7 @@ export function usePlayer() {
     tracks, playlists, transitions, settings, state, status, busy,
     addFiles, scanPhone, playList, playAt, toggle, skip, seek, setFader, mixNow,
     addToQueue, move, removeAt, toggleShuffle, smartShuffle, cycleRepeat, setSleep,
-    pad, setKaraoke, getAnalyser, setLoop, setSpeed, setFilter, decodeTrack, pause, patchTrack, savePlaylist, deletePlaylist, saveTransition, updateSettings,
+    stems, pad, setKaraoke, getAnalyser, setLoop, setSpeed, setFilter, decodeTrack, pause, patchTrack, savePlaylist, deletePlaylist, saveTransition, updateSettings,
   };
 }
 
